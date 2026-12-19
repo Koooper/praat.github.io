@@ -12,6 +12,50 @@
 What's new?
 </b></font></table></table>
 <p>Latest changes in Praat.</p>
+<p><b>7.0.03</b> (8 November 2026)</p>
+<dl>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Allow concurrent use of Praat 6 and Praat 7.</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Prevent potential division by zero in <b>Sound: To Pitch...</b> (this could cause incomplete drawing in the Pitch window).</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Windows: repaired a bug by which PNG files could show IPA symbols incorrectly if the IPA fonts were not available.</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Made <b>Table: Line graph...</b> resistant against undefined values.</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Corpus: read Kiel corpus files.</dd>
+</dl>
+<p><b>7.0.02</b> (26 August 2026)</p>
+<dl>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Corpus: extract TextGrid, Sound, speakers Table.</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; CGN Corpus: extract components, education regions.</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Sound: To CPP...</dd>
+</dl>
+<p><b>7.0.01</b> (18 August 2026)</p>
+<dl>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; <a href="CPP.html">CPP</a>.</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Corpus: read CGN 2.0.3.</dd>
+</dl>
+<p><b>7.0</b> (4 August 2026)</p>
+<dl>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Major version update, because of the following two breaking changes.</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Full-trust checking for scripts that attempt to write files or access system commands (this is a breaking change for automation).</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; New location of settings file, buttons file and plug-ins on Mac, Windows and Linux, corresponding to how these platforms standardized such locations since 2007 (this is a breaking change for plug-in writers and users of the sendpraat subroutine).</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Flatpak distribution by Anna Simmons.</dd>
+</dl>
+<p><b>6.6.30</b> (30 June 2026)</p>
+<dl>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Tutorial documentation on <a href="Speech_recognition.html">speech recognition</a>.</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Removed a crashing bug when cross-correlating or convolving two MFCC objects.</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; A bit of spectrogram colouring.</dd>
+</dl>
+<p><b>6.4.67</b> (21 May 2026)</p>
+<dl>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Include Anastasia Shchupak as Praat&#8217;s third author.</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Made the Voice Report give &#8220;undefined&#8221; H1-minus-H2 values (instead of an error message) if there are zero pulses.</dd>
+</dl>
+<p><b>6.4.66</b> (18 May 2026)</p>
+<dl>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Much faster automatic transcription on Windows and Linux.</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Standalone diarization.</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Corrected a crash in sorting an Eigen object (could affect discriminant analysis).</dd>
+<dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Removed a bug introduced in 6.4.52 by which running a log script in the Sound window would stop any pending pause window.</dd>
+</dl>
 <p><b>6.4.65</b> (24 April 2026)</p>
 <dl>
 <dd style="position:relative;padding-left:1em;text-indent:-2em">&#8226; Fixed a bug that could lead to a &#8220;Text is not valid UTF-8&#8221; error message in automatic transcription.</dd>

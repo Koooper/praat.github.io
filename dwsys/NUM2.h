@@ -312,7 +312,7 @@ autoMAT newMATlowerCholeslyInverse_fromLowerCholesky (constMAT const& m);
 /* 
 	Pre: matrices must be square.
 */
-autoMAT newMATsymmetricPositiveDefinte_inverse (constMAT m);
+autoMAT newMATsymmetricPositiveDefinite_inverse (constMAT m);
 autoMAT newMATsymmetric_inverse (constMAT m);
 autoMAT newMATinverse (constMAT m);
 
@@ -833,15 +833,14 @@ bool NUMdoLineSegmentsIntersect (double x1, double y1, double x2, double y2, dou
 
 integer NUMgetIntersectionsWithRectangle (double x1, double y1, double x2, double y2,
 	double xmin, double ymin, double xmax, double ymax, double *xi, double *yi);
-/* Get the intersection points of the line through the points (x1,y1) and (x2,y2) with the
-	rectangle with corners (xmin, ymin) and (xmax,ymax).
-	The returned value is the number of intersections found and is either 0 or 1 or 2.
-*/
-
-bool NUMclipLineWithinRectangle (double line_x1, double line_y1, double line_x2, double line_y2, double rect_x1, double rect_y1, double rect_x2, double rect_y2, double *out_line_x1, double *out_line_y1, double *out_line_x2, double *out_line_y2);
 /*
-	If true, then returns in (out_line_x1, out_line_y1) and (out_line_x2, out_line_y2) the coordinates of start and end points of the line (line_x1, line_y1)..(line_x2, line_y2) that can be drawn within the rectangle with lowerleft corner (rect_x1, rect_y1) and upperright (rect_x2, rect_y2).
-	Returns false if there is nothing to be drawn inside.
+	Get the intersections of the line from (x1,y1) to (x2,y2) with the rectangle with corners
+		(xmin, ymin) and (xmax,ymax).
+	The return value is the number of intersections found and is either 0, 1 or 2.
+	The x and y coordinates of the intersections are in the arrays xi and yi (of dimension >= 3).
+	If there are no intersections, the xi and yi are not touched.
+	If only 1 intersection, the coordinates are xi[1] and yi[1].
+	If 2 intersections: the returned in intersection points are (xi[1], yi[1]), and (xi[2], yi[2]).
 */
 
 void NUMgetEllipseBoundingBox (double a, double b, double cospsi,

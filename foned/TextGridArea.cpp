@@ -441,6 +441,8 @@ void structTextGridArea :: v_drawInside () {
 	const enum kGraphics_font oldFont = Graphics_inqFont (our graphics());
 	const double oldFontSize = Graphics_inqFontSize (our graphics());
 	Graphics_setWindow (our graphics(), our startWindow(), our endWindow(), 0.0, 1.0);
+	const double xleft = our functionViewerLeft_WC();
+	const double xright = our functionViewerRight_WC();
 	for (integer itier = 1; itier <= numberOfTiers; itier ++) {
 		const Function anyTier = our textGrid() -> tiers->at [itier];
 		const bool tierIsSelected = ( itier == our selectedTier );
@@ -454,28 +456,44 @@ void structTextGridArea :: v_drawInside () {
 			Graphics_line (our graphics(), our startWindow(), 1.0, our endWindow(), 1.0);
 
 		/*
-			Show the number and the name of the tier.
+			Show which tier is selected.
+		*/
+		if (tierIsSelected) {
+			MelderColour oldColour = Graphics_inqColour (our graphics());
+			Graphics_setColour (our graphics(), Melder_YELLOW);
+			Graphics_fillRectangle (our graphics(), xleft, our startWindow(), 0.0, 1.0);
+			Graphics_fillRectangle (our graphics(), our endWindow(), xright, 0.0, 1.0);
+			Graphics_setColour (our graphics(), oldColour);
+		}
+		/*
+			Show the name of the tier.
 		*/
 		Graphics_setColour (our graphics(), DataGui_defaultForegroundColour (this, tierIsSelected));
 		Graphics_setFont (our graphics(), oldFont);
 		Graphics_setFontSize (our graphics(), 14);
-		Graphics_setTextAlignment (our graphics(), Graphics_RIGHT, Graphics_HALF);
-		Graphics_text (our graphics(), our startWindow(), 0.5,   tierIsSelected ? U"☞ " : U"", itier);
-		Graphics_setFontSize (our graphics(), oldFontSize);
 		if (anyTier -> name && anyTier -> name [0]) {
-			Graphics_setTextAlignment (our graphics(), Graphics_LEFT,
-					our instancePref_showNumberOf() == kTextGridArea_showNumberOf::NOTHING ? Graphics_HALF : Graphics_BOTTOM);
-			Graphics_text (our graphics(), our endWindow(), 0.5, anyTier -> name.get());
+			Graphics_setTextAlignment (our graphics(), Graphics_LEFT, Graphics_HALF);
+			Graphics_rectangleText_maximalFit (our graphics(), our endWindow(), xright, 0.05, 0.5,
+					0.0, 1.0, 0.01, 0.1, anyTier -> name.get());
 		}
-		if (our instancePref_showNumberOf() != kTextGridArea_showNumberOf::NOTHING) {
-			Graphics_setTextAlignment (our graphics(), Graphics_LEFT, Graphics_TOP);
+		/*
+			Show the number of the tier.
+		*/
+		Graphics_setTextAlignment (our graphics(), Graphics_RIGHT, Graphics_HALF);
+		if (our instancePref_showNumberOf() == kTextGridArea_showNumberOf::NOTHING) {
+			Graphics_rectangleText_maximalFit (our graphics(), xleft, our startWindow(), 0.05, 0.5,
+					0.0, 1.0, 0.01, 0.1, Melder_cat (U"##", itier));
+		} else {
+			const conststring32 units = ( isIntervalTier ? U" int" : U" pts" );
 			if (our instancePref_showNumberOf() == kTextGridArea_showNumberOf::INTERVALS_OR_POINTS) {
 				const integer count = ( isIntervalTier ? ((IntervalTier) anyTier) -> intervals.size : ((TextTier) anyTier) -> points.size );
 				const integer position = ( itier == our selectedTier ? ( isIntervalTier ? getSelectedInterval (this) : getSelectedPoint (this) ) : 0 );
 				if (position)
-					Graphics_text (our graphics(), our endWindow(), 0.5,   U"(", position, U"/", count, U")");
+					Graphics_rectangleText_maximalFit (our graphics(), xleft, our startWindow(), 0.05, 0.5,
+							0.0, 1.0, 0.01, 0.1, Melder_cat (tierIsSelected ? U"\\s{(" : U"     \\s{(", position, U"/", count, units, U")}  ##", itier));
 				else
-					Graphics_text (our graphics(), our endWindow(), 0.5,   U"(", count, U")");
+					Graphics_rectangleText_maximalFit (our graphics(), xleft, our startWindow(), 0.05, 0.5,
+							0.0, 1.0, 0.01, 0.1, Melder_cat (tierIsSelected ? U"\\s{(" : U"     \\s{(", count, units, U")}  ##", itier));
 			} else {
 				Melder_assert (our instancePref_showNumberOf() == kTextGridArea_showNumberOf::NONEMPTY_INTERVALS_OR_POINTS);
 				integer count = 0;
@@ -496,7 +514,8 @@ void structTextGridArea :: v_drawInside () {
 							count ++;
 					}
 				}
-				Graphics_text (our graphics(), our endWindow(), 0.5,   U"(##", count, U"#)");
+				Graphics_rectangleText_maximalFit (our graphics(), xleft, our startWindow(), 0.05, 0.5,
+						0.0, 1.0, 0.01, 0.1, Melder_cat (tierIsSelected ? U"\\s{(##" : U"     \\s{(##", count, units, U"#)}  ##", itier));
 			}
 		}
 
@@ -1446,27 +1465,37 @@ static void menu_cb_TranscribeInterval (TextGridArea me, EDITOR_ARGS) {
 		FunctionArea_save (me, U"Transcribe interval");
 		TextGrid_Sound_transcribeInterval (my textGrid(), my borrowedSoundArea -> sound(), my selectedTier, intervalNumber,
 				my instancePref_transcribe_model(), my instancePref_transcribe_language(),
-				my instancePref_transcribe_includeWords(), my instancePref_transcribe_includeDiarization(),
-				my instancePref_transcribe_useVad(), my instancePref_transcribe_vadThreshold(), my instancePref_transcribe_vadMinNonSpeech(),
-				my instancePref_transcribe_vadMinSpeech(), my instancePref_transcribe_vadPadding());
+				my instancePref_transcribe_includeWords(), my instancePref_transcribe_useVad(),
+				my instancePref_vad_speechThreshold(), my instancePref_vad_minNonSpeech(),
+				my instancePref_vad_minSpeech(),my instancePref_vad_speechPadding(),
+				my instancePref_transcribe_diarize(),
+				my instancePref_diarize_maxNumSpeakers(), my instancePref_diarize_allowOverlap(),
+				my instancePref_diarize_clusterThreshold(), my instancePref_diarize_segmentationStep());
 	}
 	FunctionArea_broadcastDataChanged (me);
 }
 
 static void menu_cb_TranscriptionSettings (TextGridArea me, EDITOR_ARGS) {
-	EDITOR_FORM (U"Transcription settings", nullptr)
-		HEADING (U"Textgrid...")
-		BOOLEAN (includeWords, U"Include words", my default_transcribe_includeWords())
-		BOOLEAN (includeDiarization, U"Include diarization", true)
-		HEADING (U"Speech activity detection...")
-		BOOLEAN (useVad, U"Allow silences", my default_transcribe_useVad())
-		POSITIVE (speechProbabilityThreshold, U"Speech probability threshold (0 - 1)", my default_transcribe_vadThreshold())
-		POSITIVE (minNonSpeechDuration, U"Min. non-speech interval (s)", my default_transcribe_vadMinNonSpeech())
-		POSITIVE (minSpeechDuration, U"Min. speech interval (s)", my default_transcribe_vadMinSpeech())
-		POSITIVE (speechPad, U"Padding around speech segments (s)", my default_transcribe_vadPadding())
+	EDITOR_FORM (U"Transcription settings", U"transcription with whisper.cpp")
 		HEADING (U"Transcription...")
 		LISTNUMSTR (modelIndex, modelName, U"Whisper model", constSTRVEC(), 1)
-		LISTNUMSTR (languageIndex, languageName, U"Language", constSTRVEC(), 1)
+		OPTIONMENU (language, U"Language", (int) NUMfindFirst (theSpeechRecognizerLanguageNames(), TranscriptionDefaults::languageName))
+		for (integer i = 1; i <= theSpeechRecognizerLanguageNames().size; i ++) {
+			OPTION (theSpeechRecognizerLanguageNames() [i]);
+		}
+		BOOLEAN (includeWords, U"Include words", my default_transcribe_includeWords())
+		HEADING (U"Non-speech detection...")
+		BOOLEAN (useVad, U"Detect non-speech", my default_transcribe_useVad())
+		NONNEGATIVE (speechProbabilityThreshold, U"Speech probability threshold (0-1)", my default_vad_speechThreshold())
+		NONNEGATIVE (minNonSpeechDuration, U"Min. gap between speech segments (s)", my default_vad_minNonSpeech())
+		NONNEGATIVE (minSpeechDuration, U"Min. speech segment (s)", my default_vad_minSpeech())
+		NONNEGATIVE (speechPad, U"Padding around speech segments (s)", my default_vad_speechPadding())
+		HEADING (U"Diarization...")
+		BOOLEAN (includeDiarization, U"Include diarization", my default_transcribe_diarize())
+		NATURAL (maxNumSpeakers, U"Max. number of speakers (≥ 2)", DiarizationDefaults::maxNumSpeakers)
+		BOOLEAN (allowSpeakersOverlap, U"Allow speakers to overlap", DiarizationDefaults::allowOverlap)
+		POSITIVE (clusterThreshold, U"Clustering threshold (0-2)", DiarizationDefaults::clusterThreshold)
+		POSITIVE (segmentationStep, U"Segmentation step (0-1)", DiarizationDefaults::segmentationStep)
 	EDITOR_OK
 		static autoSTRVEC modelNames;
 		modelNames = copy_STRVEC (theCurrentSpeechRecognizerModelNames());   // cannot be called twice in the same scope
@@ -1477,35 +1506,86 @@ static void menu_cb_TranscriptionSettings (TextGridArea me, EDITOR_ARGS) {
 		);
 
 		SET_BOOLEAN (includeWords, my instancePref_transcribe_includeWords())
-		SET_BOOLEAN (includeDiarization, my instancePref_transcribe_includeDiarization())
+		SET_BOOLEAN (includeDiarization, my instancePref_transcribe_diarize())
 		SET_BOOLEAN (useVad, my instancePref_transcribe_useVad())
-		SET_REAL (speechProbabilityThreshold, my instancePref_transcribe_vadThreshold())
-		SET_REAL (minNonSpeechDuration, my instancePref_transcribe_vadMinNonSpeech())
-		SET_REAL (minSpeechDuration, my instancePref_transcribe_vadMinSpeech())
-		SET_REAL (speechPad, my instancePref_transcribe_vadPadding())
+		SET_REAL (speechProbabilityThreshold, my instancePref_vad_speechThreshold())
+		SET_REAL (minNonSpeechDuration, my instancePref_vad_minNonSpeech())
+		SET_REAL (minSpeechDuration, my instancePref_vad_minSpeech())
+		SET_REAL (speechPad, my instancePref_vad_speechPadding())
+		SET_INTEGER (maxNumSpeakers, my instancePref_diarize_maxNumSpeakers())
+		SET_BOOLEAN (allowSpeakersOverlap, my instancePref_diarize_allowOverlap())
+		SET_REAL (clusterThreshold, my instancePref_diarize_clusterThreshold())
+		SET_REAL (segmentationStep, my instancePref_diarize_segmentationStep())
 
 		integer prefModel = NUMfindFirst (modelNames.get (), my instancePref_transcribe_model());
 		if (prefModel == 0)
-			prefModel = NUMfindFirst (modelNames.get (), theSpeechRecognizerDefaultModelName);
+			prefModel = NUMfindFirst (modelNames.get (), TranscriptionDefaults::modelName);
 		SET_INTEGER (modelIndex, prefModel)
+		SET_LIST (modelIndex, modelName, modelNames.get (), prefModel)
 
 		integer prefLanguage = NUMfindFirst (theSpeechRecognizerLanguageNames(), my instancePref_transcribe_language());
 		if (prefLanguage == 0)
-			prefLanguage = NUMfindFirst (theSpeechRecognizerLanguageNames(), theSpeechRecognizerDefaultLanguageName);
-		SET_INTEGER (languageIndex, prefLanguage)
-
-		SET_LIST (modelIndex, modelName, modelNames.get (), prefModel)
-		SET_LIST (languageIndex, languageName, theSpeechRecognizerLanguageNames(), prefLanguage)
+			prefLanguage = NUMfindFirst (theSpeechRecognizerLanguageNames(), TranscriptionDefaults::languageName);
+		SET_OPTION (language, prefLanguage)
 	EDITOR_DO
 		my setInstancePref_transcribe_model (modelName);
-		my setInstancePref_transcribe_language (languageName);
+		my setInstancePref_transcribe_language (theSpeechRecognizerLanguageNames() [language]);
 		my setInstancePref_transcribe_includeWords (includeWords);
-		my setInstancePref_transcribe_includeDiarization (includeDiarization);
+		my setInstancePref_transcribe_diarize (includeDiarization);
 		my setInstancePref_transcribe_useVad (useVad);
-		my setInstancePref_transcribe_vadThreshold (speechProbabilityThreshold);
-		my setInstancePref_transcribe_vadMinNonSpeech (minNonSpeechDuration);
-		my setInstancePref_transcribe_vadMinSpeech (minSpeechDuration);
-		my setInstancePref_transcribe_vadPadding (speechPad);
+		my setInstancePref_vad_speechThreshold (speechProbabilityThreshold);
+		my setInstancePref_vad_minNonSpeech (minNonSpeechDuration);
+		my setInstancePref_vad_minSpeech (minSpeechDuration);
+		my setInstancePref_vad_speechPadding (speechPad);
+		my setInstancePref_diarize_maxNumSpeakers (maxNumSpeakers);
+		my setInstancePref_diarize_allowOverlap (allowSpeakersOverlap);
+		my setInstancePref_diarize_clusterThreshold (clusterThreshold);
+		my setInstancePref_diarize_segmentationStep (segmentationStep);
+	EDITOR_END
+}
+
+static void menu_cb_DiarizeInterval (TextGridArea me, EDITOR_ARGS) {
+	checkTierSelection (me, U"diarize interval");
+	const AnyTier tier = static_cast <AnyTier> (my textGrid() -> tiers->at [my selectedTier]);
+	if (tier -> classInfo != classIntervalTier)
+		Melder_throw (U"Diarization works only for interval tiers, whereas tier ", my selectedTier, U" is a point tier.\nSelect an interval tier instead.");
+	const integer intervalNumber = getSelectedInterval (me);
+	if (! intervalNumber)
+		Melder_throw (U"Select an interval first");
+	{// scope
+		const autoMelderProgressOff noprogress;
+		FunctionArea_save (me, U"Diarize interval");
+		TextGrid_Sound_diarizeInterval (my textGrid(), my borrowedSoundArea -> sound(), my selectedTier, intervalNumber,
+				my instancePref_diarize_maxNumSpeakers(), my instancePref_diarize_allowOverlap(),
+				my instancePref_diarize_nonSpeechLabel(), my instancePref_diarize_speechLabel(),
+				my instancePref_diarize_clusterThreshold(), my instancePref_diarize_segmentationStep()
+		);
+	}
+	FunctionArea_broadcastDataChanged (me);
+}
+
+static void menu_cb_DiarizationSettings (TextGridArea me, EDITOR_ARGS) {
+	EDITOR_FORM (U"Diarization settings", U"speaker diarization with adapted pyannote.audio")
+		NATURAL (maxNumSpeakers, U"Max. number of speakers (≥ 2)", DiarizationDefaults::maxNumSpeakers)
+		BOOLEAN (allowSpeakersOverlap, U"Allow speakers to overlap", DiarizationDefaults::allowOverlap)
+		WORD (nonSpeechLabel, U"Non-speech interval label", DiarizationDefaults::nonSpeechLabel)
+		WORD (speechLabel, U"Speech interval label", DiarizationDefaults::speechLabel)
+		POSITIVE (clusterThreshold, U"Clustering threshold (0-2)", DiarizationDefaults::clusterThreshold)
+		POSITIVE (segmentationStep, U"Segmentation step (0-1)", DiarizationDefaults::segmentationStep)
+	EDITOR_OK
+		SET_INTEGER (maxNumSpeakers, my instancePref_diarize_maxNumSpeakers())
+		SET_BOOLEAN (allowSpeakersOverlap, my instancePref_diarize_allowOverlap())
+		SET_STRING (nonSpeechLabel, my instancePref_diarize_nonSpeechLabel())
+		SET_STRING (speechLabel, my instancePref_diarize_speechLabel())
+		SET_REAL (clusterThreshold, my instancePref_diarize_clusterThreshold())
+		SET_REAL (segmentationStep, my instancePref_diarize_segmentationStep())
+	EDITOR_DO
+		my setInstancePref_diarize_maxNumSpeakers (maxNumSpeakers);
+		my setInstancePref_diarize_allowOverlap (allowSpeakersOverlap);
+		my setInstancePref_diarize_nonSpeechLabel (nonSpeechLabel);
+		my setInstancePref_diarize_speechLabel (speechLabel);
+		my setInstancePref_diarize_clusterThreshold (clusterThreshold);
+		my setInstancePref_diarize_segmentationStep (segmentationStep);
 	EDITOR_END
 }
 
@@ -1896,7 +1976,7 @@ void structTextGridArea :: v_createMenus () {
 	EditorMenu intervalMenu = Editor_addMenu (our functionEditor(), U"Interval", 0);
 	if (our editable()) {
 		if (our borrowedSoundArea) {
-			FunctionAreaMenu_addCommand (intervalMenu, U"Align interval", 'D',
+			FunctionAreaMenu_addCommand (intervalMenu, U"Align interval", 'E',
 					menu_cb_AlignInterval, this);
 			FunctionAreaMenu_addCommand (intervalMenu, U"Alignment settings...", 0,
 					menu_cb_AlignmentSettings, this);
@@ -1906,6 +1986,11 @@ void structTextGridArea :: v_createMenus () {
 			FunctionAreaMenu_addCommand (intervalMenu, U"Transcription settings...", 0,
 					menu_cb_TranscriptionSettings, this);
 			FunctionAreaMenu_addCommand (intervalMenu, U"-- after transcribe --", 0, nullptr, this);
+			FunctionAreaMenu_addCommand (intervalMenu, U"Diarize interval", 'D',
+					menu_cb_DiarizeInterval, this);
+			FunctionAreaMenu_addCommand (intervalMenu, U"Diarization settings...", 0,
+					menu_cb_DiarizationSettings, this);
+			FunctionAreaMenu_addCommand (intervalMenu, U"-- after diarize --", 0, nullptr, this);
 		}
 		FunctionAreaMenu_addCommand (intervalMenu, U"New interval:", 0, nullptr, this);
 		FunctionAreaMenu_addCommand (intervalMenu, U"Add interval on tier 1", GuiMenu_COMMAND | '1' | GuiMenu_DEPTH_1,
@@ -1941,23 +2026,23 @@ void structTextGridArea :: v_createMenus () {
 		FunctionAreaMenu_addCommand (boundaryMenu, U"New boundary or point:", 0, nullptr, this);
 		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on selected tier", GuiMenu_ENTER | GuiMenu_DEPTH_1,
 				menu_cb_InsertOnSelectedTier, this);
-		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 1", GuiMenu_COMMAND | GuiMenu_F1 | GuiMenu_DEPTH_1,
+		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 1", GuiMenu_COMMAND_EXTRA | '1' | GuiMenu_DEPTH_1,
 				menu_cb_InsertOnTier1, this);
-		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 2", GuiMenu_COMMAND | GuiMenu_F2 | GuiMenu_DEPTH_1,
+		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 2", GuiMenu_COMMAND_EXTRA | '2' | GuiMenu_DEPTH_1,
 				menu_cb_InsertOnTier2, this);
-		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 3", GuiMenu_COMMAND | GuiMenu_F3 | GuiMenu_DEPTH_1,
+		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 3", GuiMenu_COMMAND_EXTRA | '3' | GuiMenu_DEPTH_1,
 				menu_cb_InsertOnTier3, this);
-		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 4", GuiMenu_COMMAND | GuiMenu_F4 | GuiMenu_DEPTH_1,
+		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 4", GuiMenu_COMMAND_EXTRA | '4' | GuiMenu_DEPTH_1,
 				menu_cb_InsertOnTier4, this);
-		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 5", GuiMenu_COMMAND | GuiMenu_F5 | GuiMenu_DEPTH_1,
+		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 5", GuiMenu_COMMAND_EXTRA | '5' | GuiMenu_DEPTH_1,
 				menu_cb_InsertOnTier5, this);
-		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 6", GuiMenu_COMMAND | GuiMenu_F6 | GuiMenu_DEPTH_1,
+		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 6", GuiMenu_COMMAND_EXTRA | '6' | GuiMenu_DEPTH_1,
 				menu_cb_InsertOnTier6, this);
-		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 7", GuiMenu_COMMAND | GuiMenu_F7 | GuiMenu_DEPTH_1,
+		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 7", GuiMenu_COMMAND_EXTRA | '7' | GuiMenu_DEPTH_1,
 				menu_cb_InsertOnTier7, this);
-		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 8", GuiMenu_COMMAND | GuiMenu_F8 | GuiMenu_DEPTH_1,
+		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on tier 8", GuiMenu_COMMAND_EXTRA | '8' | GuiMenu_DEPTH_1,
 				menu_cb_InsertOnTier8, this);
-		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on all tiers", GuiMenu_COMMAND | GuiMenu_F9 | GuiMenu_DEPTH_1,
+		FunctionAreaMenu_addCommand (boundaryMenu, U"Add on all tiers", GuiMenu_COMMAND_EXTRA | '9' | GuiMenu_DEPTH_1,
 				menu_cb_InsertOnAllTiers, this);
 		FunctionAreaMenu_addCommand (boundaryMenu, U"- Modify boundary or point:", 0, nullptr, this);
 		if (our borrowedSoundArea && ! Thing_isa (our borrowedSoundArea, classLongSoundArea)) {

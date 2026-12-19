@@ -1,6 +1,6 @@
 /* KlattGrid.cpp
  *
- * Copyright (C) 2008-2023 David Weenink, 2015,2017,2022-2025 Paul Boersma
+ * Copyright (C) 2008-2023 David Weenink, 2015,2017,2022-2026 Paul Boersma
  *
  * This code is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -903,7 +903,7 @@ static double nrfunction (double x, double *dfx, void *closure) {
 static double get_collisionPoint_x (double n, double m, double collisionPhase) {
 	double y = undefined;
 	/*
-	Domain [0,1]:
+	Domain [0, 1]:
 	The glottal flow is given by:
 	U(y) = y^n - y^m               0<= y <= x, and m > n
 			(x^n - x^m)exp(-a(y-x))  y >= x, where a = 1 / collisionPhase
@@ -2443,7 +2443,7 @@ double KlattGrid_getAmplitudeAtTime (KlattGrid me, kKlattGridFormantType formant
 
 void KlattGrid_addAmplitudePoint (KlattGrid me, kKlattGridFormantType formantType, integer iformant, double t, double value) {
 	const OrderedOf<structIntensityTier>* ordered = KlattGrid_getAddressOfAmplitudes (me, formantType);
-	Melder_require (iformant > 0 && iformant <= ordered -> size,
+	Melder_require (iformant > 0 && iformant <= ordered->size,
 		U"Formant amplitude tier ", iformant, U"does not exist.");
 	RealTier_addPoint (ordered->at [iformant], t, value);
 }
@@ -2460,7 +2460,7 @@ autoIntensityTier KlattGrid_extractAmplitudeTier (KlattGrid me, kKlattGridForman
 		const OrderedOf<structIntensityTier>* ordered = KlattGrid_getAddressOfAmplitudes (me, formantType);
 		Melder_require (ordered != nullptr,
 			U"This amplitude tier does not exist.");
-		Melder_require (iformant > 0 && iformant <= ordered -> size,
+		Melder_require (iformant > 0 && iformant <= ordered->size,
 			U"Formant amplitude tier ", iformant, U"does not exist.");
 		autoIntensityTier thee = Data_copy (ordered->at [iformant]);
 		return thee;
@@ -2476,7 +2476,7 @@ void KlattGrid_replaceAmplitudeTier (KlattGrid me, kKlattGridFormantType formant
 		OrderedOf<structIntensityTier>* ordered = KlattGrid_getAddressOfAmplitudes (me, formantType);
 		Melder_require (ordered != nullptr,
 			U"This amplitude tier does not exist.");
-		Melder_require (iformant > 0 && iformant <= ordered -> size,
+		Melder_require (iformant > 0 && iformant <= ordered->size,
 			U"Formant amplitude tier ", iformant, U" does not exist.");
 		autoIntensityTier any = Data_copy (thee);
 		ordered -> replaceItem_move (any.move(), iformant);

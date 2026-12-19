@@ -1,6 +1,6 @@
 /* TextGrid_Sound.cpp
  *
- * Copyright (C) 1992-2020,2022,2024,2025 Paul Boersma
+ * Copyright (C) 1992-2020,2022,2024-2026 Paul Boersma
  *
  * This code is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -161,7 +161,7 @@ void TextGrid_anySound_alignInterval (
 		TextInterval interval = headTier -> intervals.at [intervalNumber];
 		if (! includeWords && ! includePhonemes)
 			Melder_throw (U"Nothing to be done, because you asked neither for word alignment nor for phoneme alignment.");
-		if (str32str (headTier -> name.get(), U"/"))
+		if (Melder_stringMatchesCriterion (headTier -> name.get(), kMelder_string::CONTAINS, U"/", true))
 			Melder_throw (U"The current tier already has a slash (\"/\") in its name. Cannot create a word or phoneme tier from it.");
 		trace (U"tier ", tierNumber, U" interval ", intervalNumber,
 				U" (", interval -> xmin, U" .. ", interval -> xmax, U" “", interval -> text.get(), U"”)");
@@ -339,7 +339,7 @@ again:
 				autoIntervalTier newPhonemeTier = IntervalTier_create (my xmin, my xmax);
 				Thing_setName (newPhonemeTier.get(), newPhonemeTierName.string);
 				my tiers -> addItemAtPosition_move (newPhonemeTier.move(),
-					phonemeTierNumber = wordTierNumber ? wordTierNumber + 1 : tierNumber + 1);
+						phonemeTierNumber = wordTierNumber ? wordTierNumber + 1 : tierNumber + 1);
 			}
 			Melder_assert (phonemeTierNumber >= 1 && phonemeTierNumber <= my tiers->size);
 			phonemeTier = my intervalTier_cast (phonemeTierNumber);
@@ -382,26 +382,23 @@ again:
 	}
 }
 
-void splitIntervalIntoWhisperSegments (const IntervalTier& tier, const integer tierNumber,
-	const double original_tmin, const double original_tmax,
-	const autovector<WhisperSegment>& segments
+void splitIntervalIntoWhisperSegments (IntervalTier tier, const integer tierNumber,
+	const double originalTmin, const double originalTmax,
+	autovector <SpeechSegment> const& segments
 ) {
-	for (integer i = 1; i <= segments.size; ++ i) {
-		WhisperSegment& segment = segments [i];
+	for (integer i = 1; i <= segments.size; i ++) {
+		SpeechSegment& segment = segments [i];
 
-		double current_tmin = original_tmin + segment.tmin;
-		double current_tmax = original_tmin + segment.tmax;
-		if (i == segments.size) {
-			current_tmax = original_tmax;
-		}
+		const double currentTmin = originalTmin + segment. tmin;
+		const double currentTmax = ( i == segments.size ? originalTmax : originalTmin + segment. tmax );
 
 		if (i == 1) {
-			integer originalIntervalNumber = IntervalTier_hasTime (tier, original_tmin);
+			const integer originalIntervalNumber = IntervalTier_hasTime (tier, originalTmin);
 			TextInterval originalInterval = tier -> intervals.at [originalIntervalNumber];
-			originalInterval -> xmax = current_tmax;
-			TextInterval_setText (originalInterval, segment.text.get());
+			originalInterval -> xmax = currentTmax;
+			TextInterval_setText (originalInterval, segment. text.get());
 		} else {
-			autoTextInterval newInterval = TextInterval_create (current_tmin, current_tmax, segment.text.get());
+			autoTextInterval newInterval = TextInterval_create (currentTmin, currentTmax, segment. text.get());
 			tier -> intervals. addItem_move (newInterval.move ());
 		}
 	}
@@ -414,23 +411,26 @@ void TextGrid_Sound_transcribeInterval (
 	const TextGrid me, const Sound sound,
 	const integer tierNumber, const integer intervalNumber,
 	const conststring32 modelName, const conststring32 languageName,
-	const bool includeWords, bool diarize, const bool useVad, const double speechProbabilityThreshold,
-	const double minNonSpeechDuration, const double minSpeechDuration, const double speechPad
+	const bool includeWords, const bool useVad, const double speechProbabilityThreshold,
+	const double minNonSpeechDuration, const double minSpeechDuration, const double speechPad,
+	const bool includeDiarization, const integer maxNumSpeakers, const bool allowSpeakersOverlap,
+	const double clusterThreshold, const double segmentationStep
 ) {
 	/*
 		Lambda function to create and return a new tier after a specified tier.
 		If overwrite == true and the tier with the given name already exists, return this tier.
 	*/
-	auto getIntervalTier = [me] (const autoMelderString & tierName, const integer prevTierNumber, const bool overwrite) {
-		integer newTierNumber = 0;
+	auto getIntervalTier = [& me] (autoMelderString const& tierName, const integer prevTierNumber, const bool overwrite) {
+		/* mutable search */ integer newTierNumber = 0;
 		if (overwrite) {
 			for (integer i = 1; i <= my tiers->size; i ++) {
 				Function tier = my tiers->at [i];
 				if (Melder_equ (tierName.string, tier -> name.get())) {
 					if (tier -> classInfo != classIntervalTier)
 						Melder_throw (U"A tier with the prospective tier name (", tier -> name.get(),
-								U") already exists, but it is not an interval tier."
-								U"\nPlease change its name or remove it.");
+							U") already exists, but it is not an interval tier."
+							U"\nPlease change its name or remove it."
+						);
 					newTierNumber = i;
 					break;
 				}
@@ -441,7 +441,7 @@ void TextGrid_Sound_transcribeInterval (
 			Thing_setName (newTier.get(), tierName.string);
 			newTierNumber = prevTierNumber + 1;
 			my tiers -> addItemAtPosition_move (newTier.move(), newTierNumber);
-			Melder_assert (newTierNumber >= 1 && newTierNumber <= my tiers -> size);
+			Melder_assert (newTierNumber >= 1 && newTierNumber <= my tiers->size);
 		}
 		return newTierNumber;
 	};
@@ -449,78 +449,88 @@ void TextGrid_Sound_transcribeInterval (
 	/*
 		Lambda function to compute an overlap of a given word with the given speaker activity (encoded in a speakerTier).
 	*/
-	auto computeSpeakerOverlap = [] (const WhisperSegment & wordSegment, IntervalTier speakerTier) {
-		double overlap = 0.0;
-
-		integer intervalStart = IntervalTier_timeToLowIndex (speakerTier, wordSegment.tmin);
-		TextInterval speakerInterval = speakerTier -> intervals.at[intervalStart];
-		conststring32 speakerIntervalText = speakerInterval -> text.get();
+	auto computeSpeakerOverlap = [] (SpeechSegment const& wordSegment, IntervalTier speakerTier) {
+		const integer intervalStart = IntervalTier_timeToLowIndex (speakerTier, wordSegment. tmin);
+		constTextInterval speakerInterval = speakerTier -> intervals.at [intervalStart];
+		const conststring32 speakerIntervalText = speakerInterval -> text.get();
 
 		/*
 			Note: the assumption here is that one word spans maximum two speaker intervals (silence->speech or speech->silence)
 		*/
+		/* mutable conditional init */ double overlap;
 		if (! speakerIntervalText || speakerIntervalText [0] == U'\0') {   // this word starts during this speaker's silence
-			if (speakerInterval -> xmax > wordSegment.tmax)   // the whole word is during this speaker's silence
+			if (speakerInterval -> xmax > wordSegment. tmax)   // the whole word is during this speaker's silence
 				overlap = 0.0;
 			else
-				overlap = wordSegment.tmax - speakerInterval -> xmax;   // second part of the word is during this speaker's speech
+				overlap = wordSegment. tmax - speakerInterval -> xmax;   // second part of the word is during this speaker's speech
 		} else {   // this word starts during this speaker's speech
-			if (speakerInterval -> xmax > wordSegment.tmax)   // the whole word is during this speaker's speech
-				overlap = wordSegment.tmax - wordSegment.tmin;
+			if (speakerInterval -> xmax > wordSegment. tmax)   // the whole word is during this speaker's speech
+				overlap = wordSegment. tmax - wordSegment. tmin;
 			else
-				overlap = speakerInterval -> xmax - wordSegment.tmin;   // second part of the word is during this speaker's speech
+				overlap = speakerInterval -> xmax - wordSegment. tmin;   // second part of the word is during this speaker's speech
 		}
 		return overlap;
 	};
 
 	try {
 		//TRACE
-		integer headTierNumber = tierNumber;
+		const integer headTierNumber = tierNumber;
 		IntervalTier headTier = TextGrid_checkSpecifiedTierIsIntervalTier (me, headTierNumber);
 		autostring32 headTierName = Melder_dup (headTier -> name.get());
-		TextInterval originalInterval = headTier -> intervals.at [intervalNumber];
-		double original_tmin = originalInterval -> xmin;
-		double original_tmax = originalInterval -> xmax;
 
-		if (intervalNumber < 1 || intervalNumber > headTier -> intervals.size)
-			Melder_throw (U"Interval ", intervalNumber, U" does not exist.");
-		if (str32str (headTier -> name.get(), U"/"))
+		Melder_require (intervalNumber <= headTier -> intervals.size, U"Interval ", intervalNumber, U" does not exist.");
+		Melder_require (speechProbabilityThreshold <= 1.0,
+				U"The speech probability threshold should be in the interval [0, 1].");
+		Melder_require (maxNumSpeakers >= 2, U"The maximum number of speakers should be at least 2.");
+		Melder_require (clusterThreshold <= 2.0, U"The clustering threshold should not be greater than 2.0.");
+		Melder_require (segmentationStep <= 1.0, U"The segmentation step should not be greater than 1.0.");
+
+		constTextInterval originalInterval = headTier -> intervals.at [intervalNumber];
+		const double originalTmin = originalInterval -> xmin;
+		const double originalTmax = originalInterval -> xmax;
+
+		if (Melder_stringMatchesCriterion (headTierName.get(), kMelder_string::CONTAINS, U"/", true))
 			Melder_throw (U"The current tier already has a slash (\"/\") in its name. Cannot create a word tier from it.");
 
-		trace (U"tier ", headTierNumber, U" interval ", intervalNumber,	U" (", original_tmin, U" .. ", original_tmax, U")");
-		autoSound soundPart = Sound_extractPart (sound, original_tmin, original_tmax,
-			kSound_windowShape::RECTANGULAR, 1.0, false);
+		trace (U"tier ", headTierNumber, U" interval ", intervalNumber,	U" (", originalTmin, U" .. ", originalTmax, U")");
+		autoSound soundPart = Sound_extractPart (sound, originalTmin, originalTmax,
+				kSound_windowShape::RECTANGULAR, 1.0, false);
 		autoSpeechRecognizer speechRecognizer = SpeechRecognizer_create (modelName, languageName);
-		SileroVadParams sileroVadParams;
-		sileroVadParams.speechProbabilityThreshold = speechProbabilityThreshold;
-		sileroVadParams.minSpeechDuration = minSpeechDuration;
-		sileroVadParams.minNonSpeechDuration = minNonSpeechDuration;
-		sileroVadParams.speechPad = speechPad;
-		trace(U"speechPad = ", speechPad);
-		WhisperTranscription whisperTranscription = SpeechRecognizer_recognize (
-				speechRecognizer.get(), soundPart.get(), useVad, sileroVadParams, diarize);
 
-		autovector <WhisperSegment> wordSegments = whisperTranscription.words.move();
-		autovector <WhisperSegment> sentenceSegments = whisperTranscription.sentences.move();
-		autovector <autovector <WhisperSegment>> speakerSegments = whisperTranscription.speakers.move();
+		WhisperTranscription whisperTranscription = SpeechRecognizer_recognize (speechRecognizer.get(), soundPart.get(),
+				useVad, speechProbabilityThreshold, minNonSpeechDuration, minSpeechDuration, speechPad);
+		autovector <autovector <SpeechSegment>> pyannoteDiarization;
+		if (includeDiarization)
+			pyannoteDiarization = doDiarization (soundPart.get(), maxNumSpeakers,
+					allowSpeakersOverlap, clusterThreshold, segmentationStep, U"", U"s");
 
-		integer n_speakers = speakerSegments.size;
-		if (diarize && n_speakers < 1) {
-			Melder_warning (U"Diarization detected 0 speakers. Diarization tiers are not created.");
-			diarize = false;   // falling back to just transcription without diarization
+		autovector <SpeechSegment> wordSegments = whisperTranscription. words.move();
+		autovector <SpeechSegment> sentenceSegments = whisperTranscription. sentences.move();
+		autovector <autovector <SpeechSegment>> speakerSegments = pyannoteDiarization.move();
+
+		integer numberOfSpeakers = speakerSegments.size;
+		/* mutable conditional init */ bool doDiarize = includeDiarization;
+		if (doDiarize) {
+			if (numberOfSpeakers == 0) {
+				Melder_warning (U"Diarization detected 0 speakers. Diarization tiers are not created.");
+				doDiarize = false;   // falling back to just transcription without diarization
+			} else if (numberOfSpeakers == 1) {
+				Melder_warning (U"Diarization detected 1 speaker. Diarization tiers are not created.");
+				doDiarize = false;   // falling back to just transcription without diarization
+			}
 		}
 
 		/*
 			----- Sentence transcription. -----
 		*/
-		if (! includeWords && ! diarize)
-			splitIntervalIntoWhisperSegments (headTier, headTierNumber, original_tmin, original_tmax, sentenceSegments);
+		if (! includeWords && ! doDiarize)
+			splitIntervalIntoWhisperSegments (headTier, headTierNumber, originalTmin, originalTmax, sentenceSegments);
 
 		/*
 			----- Sentence transcription + word transcription. -----
 		*/
-		else if (includeWords && ! diarize) {
-			splitIntervalIntoWhisperSegments (headTier, headTierNumber, original_tmin, original_tmax, sentenceSegments);
+		else if (includeWords && ! doDiarize) {
+			splitIntervalIntoWhisperSegments (headTier, headTierNumber, originalTmin, originalTmax, sentenceSegments);
 
 			/*
 				Make sure that the word tier exists.
@@ -528,29 +538,29 @@ void TextGrid_Sound_transcribeInterval (
 			autoMelderString wordTierName;
 			MelderString_copy (& wordTierName, headTier -> name.get(), U"/word");
 			const integer wordTierNumber = getIntervalTier(wordTierName, headTierNumber, true);
-			const auto wordTier = static_cast <IntervalTier> (my tiers -> at [wordTierNumber]);
+			const auto wordTier = static_cast <IntervalTier> (my tiers->at [wordTierNumber]);
 
 			/*
 				Insert the interval, and split this big interval into the set of intervals, one interval per word.
 			*/
-			IntervalTier_insertIntervalDestructively (wordTier, original_tmin, original_tmax);
-			splitIntervalIntoWhisperSegments (wordTier, wordTierNumber, original_tmin, original_tmax, wordSegments);
+			IntervalTier_insertIntervalDestructively (wordTier, originalTmin, originalTmax);
+			splitIntervalIntoWhisperSegments (wordTier, wordTierNumber, originalTmin, originalTmax, wordSegments);
 		}
 
 		/*
 			----- Diarization: transcription assigned to speakers. -----
 		*/
-		else if (diarize) {
-			autovector <IntervalTier> speakerSentenceTiers = newvectorzero<IntervalTier> (n_speakers);
-			autovector <IntervalTier> speakerWordTiers = newvectorzero<IntervalTier> (n_speakers);
-			autovector <autoIntervalTier> virtualSpeakerTiers = newvectorzero<autoIntervalTier> (n_speakers);
+		else if (doDiarize) {
+			autovector <IntervalTier> speakerSentenceTiers = newvectorzero <IntervalTier> (numberOfSpeakers);
+			autovector <IntervalTier> speakerWordTiers = newvectorzero <IntervalTier> (numberOfSpeakers);
+			autovector <autoIntervalTier> virtualSpeakerTiers = newvectorzero <autoIntervalTier> (numberOfSpeakers);
 
 			struct WordWithContext {
-				WhisperSegment * whisperSegment;
+				SpeechSegment *whisperSegment;
 				autovector <double> overlaps;
 				integer resolvedSpeaker;
 			};
-			autovector<WordWithContext> wordsWithContext = newvectorzero<WordWithContext> (0);
+			autovector <WordWithContext> wordsWithContext = newvectorzero <WordWithContext> (0);
 
 			/*
 				Create new sentence tiers for all speakers. Reuse the head tier for speaker 1.
@@ -558,20 +568,20 @@ void TextGrid_Sound_transcribeInterval (
 			autoMelderString speakerSentenceTierName;
 			MelderString_copy (& speakerSentenceTierName, headTierName.get(), U"/sp1");
 			Thing_setName (headTier, speakerSentenceTierName.string);   // rename the head tier to make it "diarized tier" to prevent running diarization on it in the future
-			speakerSentenceTiers [1] = static_cast <IntervalTier> (my tiers -> at [headTierNumber]);
-			for (integer i = 2; i <= n_speakers; i ++) {
+			speakerSentenceTiers [1] = static_cast <IntervalTier> (my tiers->at [headTierNumber]);
+			for (integer i = 2; i <= numberOfSpeakers; i ++) {
 				MelderString_copy (& speakerSentenceTierName, headTierName.get(), U"/sp", i);
-				const integer speakerSentenceTierNumber = getIntervalTier(
+				const integer speakerSentenceTierNumber = getIntervalTier (
 						speakerSentenceTierName, headTierNumber + i - 2, false);
-				speakerSentenceTiers [i] = static_cast <IntervalTier> (my tiers -> at [speakerSentenceTierNumber]);
+				speakerSentenceTiers [i] = static_cast <IntervalTier> (my tiers->at [speakerSentenceTierNumber]);
 			}
 
 			/*
-				Create virtual diarization tiers , one per speaker, with speevch and non-speech intervals.
+				Create virtual diarization tiers , one per speaker, with speech and non-speech intervals.
 			*/
-			for (integer i = 1; i <= n_speakers; i ++) {
+			for (integer i = 1; i <= numberOfSpeakers; i ++) {
 				autoIntervalTier virtualSpeakerTier = IntervalTier_create (my xmin, my xmax);
-				splitIntervalIntoWhisperSegments (virtualSpeakerTier.get(), 0, original_tmin, original_tmax, speakerSegments [i]);
+				splitIntervalIntoWhisperSegments (virtualSpeakerTier.get(), 0, originalTmin, originalTmax, speakerSegments [i]);
 				virtualSpeakerTiers [i] = virtualSpeakerTier.move();
 			}
 
@@ -583,12 +593,12 @@ void TextGrid_Sound_transcribeInterval (
 				if (! wordSegmentText || wordSegmentText [0] == U'\0')
 					continue;
 
-				WordWithContext * wordWithContext = wordsWithContext.append();
+				WordWithContext *wordWithContext = wordsWithContext. append();
 				wordWithContext -> whisperSegment = & wordSegments [s];
-				wordWithContext -> overlaps = newvectorzero<double> (n_speakers);
+				wordWithContext -> overlaps = newvectorzero <double> (numberOfSpeakers);
 				wordWithContext -> resolvedSpeaker = 0;
 
-				for (integer i = 1; i <= n_speakers; i ++)
+				for (integer i = 1; i <= numberOfSpeakers; i ++)
 					wordWithContext -> overlaps [i] = computeSpeakerOverlap (wordSegments [s], virtualSpeakerTiers [i].get());
 			}
 
@@ -596,112 +606,111 @@ void TextGrid_Sound_transcribeInterval (
 				Find a dominant speaker for each word.
 			*/
 			for (integer s = 1; s <= wordsWithContext.size; s ++) {
-				constvector <double> overlaps = wordsWithContext [s] . overlaps.get();
-				conststring32 text = wordsWithContext [s].whisperSegment -> text.get();
-				double tmin = wordsWithContext [s].whisperSegment -> tmin;
-				double tmax = wordsWithContext [s].whisperSegment -> tmax;
-				double prev_tmax = s > 1 ? wordsWithContext [s - 1].whisperSegment -> tmax : wordsWithContext [1].whisperSegment -> tmin;
-				integer prev_resolvedSpeaker = s > 1 ? wordsWithContext [s - 1] .resolvedSpeaker : 0;
+				const constvector <double> overlaps = wordsWithContext [s]. overlaps.get();
+				const double tmin = wordsWithContext [s]. whisperSegment -> tmin;
+				const double tmax = wordsWithContext [s]. whisperSegment -> tmax;
+				const double prevTmax = ( s > 1 ? wordsWithContext [s - 1]. whisperSegment -> tmax : wordsWithContext [1]. whisperSegment -> tmin );
+				const integer prevResolvedSpeaker = ( s > 1 ? wordsWithContext [s - 1]. resolvedSpeaker : 0 );
 
-				integer resolvedSpeaker = 1;
-				double longestOverlap = overlaps [1];
-				for (integer i = 2; i <= n_speakers; i ++) {
+				/* mutable search */ integer resolvedSpeaker = 1;
+				/* mutable search */ double longestOverlap = overlaps [1];
+				for (integer i = 2; i <= numberOfSpeakers; i ++) {
 					if (overlaps [i] > longestOverlap) {
 						resolvedSpeaker = i;
 						longestOverlap = overlaps [i];
-					} else if (overlaps [i] == longestOverlap && prev_resolvedSpeaker == i) {   // fallback to the last speaker
+					} else if (overlaps [i] == longestOverlap && prevResolvedSpeaker == i) {   // fallback to the last speaker
 						resolvedSpeaker = i;
 					}
 				}
 
-				if (s > 1 &&  longestOverlap < (tmax - tmin) / 2 && prev_tmax == tmin)   // if overlap is less than half, fallback to the last speaker
-					resolvedSpeaker = prev_resolvedSpeaker;
-				wordsWithContext [s] . resolvedSpeaker = resolvedSpeaker;
+				if (s > 1 &&  longestOverlap < (tmax - tmin) / 2 && prevTmax == tmin)   // if overlap is less than half, fallback to the last speaker
+					resolvedSpeaker = prevResolvedSpeaker;
+				wordsWithContext [s]. resolvedSpeaker = resolvedSpeaker;
 			}
 
 			/*
 				Lambda function to insert a subsentence to a speaker tier.
 			*/
-			auto insertSubsentenceToSpeakerTier = [&] (const integer subsentenceSpeaker, const autoMelderString & subsentenceText,
-				const integer i_firstWordInSubsentence, const integer i_lastWordInSubsentence,
-				const integer i_firstWordInSentence, const integer i_lastWordInSentence)
+			auto insertSubsentenceToSpeakerTier = [&] (const integer subsentenceSpeaker, autoMelderString const& subsentenceText,
+				const integer firstWordInSubsentence, const integer lastWordInSubsentence,
+				const integer firstWordInSentence, const integer lastWordInSentence)
 			{
-				const double subsentence_tmin = original_tmin + wordsWithContext [i_firstWordInSubsentence] .whisperSegment -> tmin;
-				const double subsentence_tmax = original_tmin + wordsWithContext [i_lastWordInSubsentence] .whisperSegment -> tmax;
+				const double subsentenceTmin = originalTmin + wordsWithContext [firstWordInSubsentence]. whisperSegment -> tmin;
+				const double subsentenceTmax = originalTmin + wordsWithContext [lastWordInSubsentence]. whisperSegment -> tmax;
 				IntervalTier speakerSubsentenceTier = speakerSentenceTiers [subsentenceSpeaker];
-				Melder_assert (subsentence_tmin < subsentence_tmax);
-				IntervalTier_insertIntervalDestructively (speakerSubsentenceTier, subsentence_tmin, subsentence_tmax);
-				integer subsentenceIntervalNumber = IntervalTier_hasTime (speakerSubsentenceTier, subsentence_tmin);
+				Melder_assert (subsentenceTmin < subsentenceTmax);
+				IntervalTier_insertIntervalDestructively (speakerSubsentenceTier, subsentenceTmin, subsentenceTmax);
 
 				autoMelderString fullText;
-				if (i_firstWordInSubsentence != i_firstWordInSentence)   // before
-					MelderString_append (& fullText, U"...");
+				if (firstWordInSubsentence != firstWordInSentence)   // before
+					MelderString_append (& fullText, U"... ");
 				MelderString_append (& fullText, subsentenceText.string);   // text
-				if (i_lastWordInSubsentence == i_lastWordInSentence)   // after
+				if (lastWordInSubsentence == lastWordInSentence)   // after
 					MelderString_append (& fullText, U".");
-				else
+				else   // also after
 					MelderString_append (& fullText, U"...");
 
-				TextInterval_setText (speakerSubsentenceTier -> intervals .at [subsentenceIntervalNumber], fullText.string);
+				const integer subsentenceIntervalNumber = IntervalTier_hasTime (speakerSubsentenceTier, subsentenceTmin);
+				TextInterval_setText (speakerSubsentenceTier -> intervals.at [subsentenceIntervalNumber], fullText.string);
 			};
 
 			/*
 				Create sub-sentences, with first-word-speaker correction.
 			*/
-			integer i_currentWord = 1;
+			/* mutable increment */ integer currentWord = 1;
 			for (integer sentence = 1; sentence <= sentenceSegments.size; sentence ++) {
-				double sentence_tmax = sentenceSegments [sentence].tmax;
-				conststring32 sentence_text = sentenceSegments [sentence].text.get();
-				if (! sentence_text || sentence_text [0] == U'\0')
+				const double sentenceTmax = sentenceSegments [sentence]. tmax;
+				const conststring32 sentenceText = sentenceSegments [sentence]. text.get();
+				if (! sentenceText || sentenceText [0] == U'\0')
 					continue;
 
 				/*
 					Find the first and the last words in the current sentence.
 				*/
-				integer i_firstWordInSentence = i_currentWord;
-				while (i_currentWord <= wordsWithContext.size && wordsWithContext [i_currentWord] .whisperSegment -> tmin < sentence_tmax)
-					i_currentWord ++;
-				integer i_lastWordInSentence = i_currentWord - 1;
+				const integer firstWordInSentence = currentWord;
+				while (currentWord <= wordsWithContext.size && wordsWithContext [currentWord]. whisperSegment -> tmin < sentenceTmax)
+					currentWord ++;
+				const integer lastWordInSentence = currentWord - 1;
 
 				/*
 					If the first word speaker is different from the second word speaker, reassign the first word to the second's word speaker.
 				*/
-				if (i_firstWordInSentence < i_lastWordInSentence) {
-					integer firstSpeaker = wordsWithContext [i_firstWordInSentence].resolvedSpeaker;
-					integer secondSpeaker = wordsWithContext [i_firstWordInSentence + 1].resolvedSpeaker;
+				if (firstWordInSentence < lastWordInSentence) {
+					const integer firstSpeaker = wordsWithContext [firstWordInSentence]. resolvedSpeaker;
+					const integer secondSpeaker = wordsWithContext [firstWordInSentence + 1]. resolvedSpeaker;
 					if (firstSpeaker != secondSpeaker)
-						wordsWithContext [i_firstWordInSentence].resolvedSpeaker = secondSpeaker;
+						wordsWithContext [firstWordInSentence]. resolvedSpeaker = secondSpeaker;
 				}
 
 				/*
 					Initialise the first subsentence.
 				*/
-				integer subsentenceSpeaker = wordsWithContext [i_firstWordInSentence] .resolvedSpeaker;
-				integer i_firstWordInSubsentence = i_firstWordInSentence;
-				autoMelderString subsentence_text;
-				MelderString_copy (& subsentence_text, wordsWithContext [i_firstWordInSubsentence] .whisperSegment -> text.get());
+				/* mutable search */ integer subsentenceSpeaker = wordsWithContext [firstWordInSentence]. resolvedSpeaker;
+				/* mutable search */ integer firstWordInSubsentence = firstWordInSentence;
+				autoMelderString subsentenceText;
+				MelderString_copy (& subsentenceText, wordsWithContext [firstWordInSubsentence]. whisperSegment -> text.get());
 
 				/*
 					Iterate over all the words in the current sentence, inserting all the subsentence intervals except the last one.
 				*/
-				for (integer i = i_firstWordInSentence + 1; i <= i_lastWordInSentence; i ++) {
-					integer currentSpeaker = wordsWithContext [i] .resolvedSpeaker;
+				for (integer i = firstWordInSentence + 1; i <= lastWordInSentence; i ++) {
+					const integer currentSpeaker = wordsWithContext [i]. resolvedSpeaker;
 					if (currentSpeaker != subsentenceSpeaker) {
-						insertSubsentenceToSpeakerTier(subsentenceSpeaker, subsentence_text,
-								i_firstWordInSubsentence, i - 1, i_firstWordInSentence, i_lastWordInSentence);
+						insertSubsentenceToSpeakerTier (subsentenceSpeaker, subsentenceText,
+								firstWordInSubsentence, i - 1, firstWordInSentence, lastWordInSentence);
 						subsentenceSpeaker = currentSpeaker;
-						i_firstWordInSubsentence = i;
-						MelderString_copy (& subsentence_text, wordsWithContext [i] .whisperSegment -> text.get());
+						firstWordInSubsentence = i;
+						MelderString_copy (& subsentenceText, wordsWithContext [i]. whisperSegment -> text.get());
 					} else {
-						MelderString_append (& subsentence_text, U" ", wordsWithContext [i] .whisperSegment -> text.get());
+						MelderString_append (& subsentenceText, U" ", wordsWithContext [i]. whisperSegment -> text.get());
 					}
 				}
 
 				/*
 					Insert the last interval subsentence.
 				*/
-				insertSubsentenceToSpeakerTier(subsentenceSpeaker, subsentence_text,
-						i_firstWordInSubsentence, i_lastWordInSentence, i_firstWordInSentence, i_lastWordInSentence);
+				insertSubsentenceToSpeakerTier (subsentenceSpeaker, subsentenceText,
+						firstWordInSubsentence, lastWordInSentence, firstWordInSentence, lastWordInSentence);
 			}
 
 			/*
@@ -711,32 +720,123 @@ void TextGrid_Sound_transcribeInterval (
 				/*
 					Create new word tiers for all speakers.
 				*/
-				for (integer i = 1; i <= n_speakers; i ++) {
+				for (integer i = 1; i <= numberOfSpeakers; i ++) {
 					autoMelderString speakerWordTierName;
 					MelderString_copy (& speakerWordTierName, headTierName.get(), U"/sp", i, U"/w");
 					const integer speakerWordTierNumber = getIntervalTier(   // headTierNumber headTierNumber+(1+1) headTierNumber+(1+1)+(1+1)
 							speakerWordTierName, headTierNumber + 2 * (i - 1), false);
-					speakerWordTiers [i] = static_cast <IntervalTier> (my tiers -> at [speakerWordTierNumber]);
+					speakerWordTiers [i] = static_cast <IntervalTier> (my tiers->at [speakerWordTierNumber]);
 				}
 
 				/*
 					Insert words into speaker word tiers.
 				*/
 				for (integer s = 1; s <= wordsWithContext.size; s ++) {
-					integer resolvedSpeaker = wordsWithContext [s] .resolvedSpeaker;
-					double tmin = original_tmin + wordsWithContext [s] .whisperSegment -> tmin;
-					double tmax = original_tmin + wordsWithContext [s] .whisperSegment -> tmax;
-					conststring32 text = wordsWithContext [s] .whisperSegment -> text.get();
+					const integer resolvedSpeaker = wordsWithContext [s]. resolvedSpeaker;
+					const double tmin = originalTmin + wordsWithContext [s]. whisperSegment -> tmin;
+					const double tmax = originalTmin + wordsWithContext [s]. whisperSegment -> tmax;
+					const conststring32 text = wordsWithContext [s]. whisperSegment -> text.get();
 
 					Melder_assert (tmin < tmax);
 					IntervalTier_insertIntervalDestructively (speakerWordTiers [resolvedSpeaker], tmin, tmax);
-					integer wordIntervalNumber = IntervalTier_hasTime (speakerWordTiers [resolvedSpeaker], tmin);
-					TextInterval_setText (speakerWordTiers [resolvedSpeaker] -> intervals .at [wordIntervalNumber], text);
+					const integer wordIntervalNumber = IntervalTier_hasTime (speakerWordTiers [resolvedSpeaker], tmin);
+					TextInterval_setText (speakerWordTiers [resolvedSpeaker] -> intervals.at [wordIntervalNumber], text);
 				}
 			}
 		}
 	} catch (MelderError) {
 		Melder_throw (me, U" & ", sound, U": interval not transcribed.");
+	}
+}
+
+void TextGrid_Sound_diarizeInterval (
+	const TextGrid me, const Sound sound,
+	const integer tierNumber, const integer intervalNumber,
+	const integer maxNumSpeakers, const bool allowSpeakersOverlap,
+	const conststring32 nonSpeechLabel, const conststring32 speechLabel,
+	const double clusterThreshold, const double segmentationStep
+) {
+	/*
+		Lambda function to create and return a new tier after a specified tier.
+		If overwrite == true and the tier with the given name already exists, return this tier.
+	*/
+	auto getIntervalTier = [& me] (autoMelderString const& tierName, const integer prevTierNumber, const bool overwrite) {
+		/* mutable search */ integer newTierNumber = 0;
+		if (overwrite) {
+			for (integer i = 1; i <= my tiers->size; i ++) {
+				Function tier = my tiers->at [i];
+				if (Melder_equ (tierName.string, tier -> name.get())) {
+					if (tier -> classInfo != classIntervalTier)
+						Melder_throw (U"A tier with the prospective tier name (", tier -> name.get(),
+							U") already exists, but it is not an interval tier."
+							U"\nPlease change its name or remove it."
+						);
+					newTierNumber = i;
+					break;
+				}
+			}
+		}
+		if (! newTierNumber) {
+			autoIntervalTier newTier = IntervalTier_create (my xmin, my xmax);
+			Thing_setName (newTier.get(), tierName.string);
+			newTierNumber = prevTierNumber + 1;
+			my tiers -> addItemAtPosition_move (newTier.move(), newTierNumber);
+			Melder_assert (newTierNumber >= 1 && newTierNumber <= my tiers->size);
+		}
+		return newTierNumber;
+	};
+
+	try {
+		//TRACE
+		const integer headTierNumber = tierNumber;
+		IntervalTier headTier = TextGrid_checkSpecifiedTierIsIntervalTier (me, headTierNumber);
+		autostring32 headTierName = Melder_dup (headTier -> name.get());
+
+		Melder_require (intervalNumber <= headTier -> intervals.size, U"Interval ", intervalNumber, U" does not exist.");
+		Melder_require (maxNumSpeakers >= 2, U"The maximum number of speakers should be at least 2");
+		Melder_require (clusterThreshold <= 2.0, U"The clustering threshold should not be greater than 2.0.");
+		Melder_require (segmentationStep <= 1.0, U"The segmentation step should not be greater than 1.0.");
+
+		constTextInterval originalInterval = headTier -> intervals.at [intervalNumber];
+		const double originalTmin = originalInterval -> xmin;
+		const double originalTmax = originalInterval -> xmax;
+
+		if (Melder_stringMatchesCriterion (headTierName.get(), kMelder_string::CONTAINS, U"/", true))
+			Melder_throw (U"The current tier already has a slash (\"/\") in its name. Cannot create a speaker tier from it.");
+
+		trace (U"tier ", headTierNumber, U" interval ", intervalNumber,	U" (", originalTmin, U" .. ", originalTmax, U")");
+		autoSound soundPart = Sound_extractPart (sound, originalTmin, originalTmax,
+				kSound_windowShape::RECTANGULAR, 1.0, false);
+
+		autovector <autovector <SpeechSegment>> speakerSegments = doDiarization (soundPart.get(),
+			maxNumSpeakers, allowSpeakersOverlap, clusterThreshold, segmentationStep,
+			nonSpeechLabel, speechLabel
+		);
+
+		integer numberOfSpeakers = speakerSegments.size;
+		if (numberOfSpeakers < 1)
+			Melder_throw (U"Diarization detected 0 speakers. Diarization tiers are not created.");
+
+		autovector <IntervalTier> speakerTiers = newvectorzero <IntervalTier> (numberOfSpeakers);
+
+		/*
+			Create new speaker tiers for all speakers. Reuse the head tier for speaker 1.
+		*/
+		autoMelderString speakerTierName;
+		MelderString_copy (& speakerTierName, headTierName.get(), U"/sp1");
+		Thing_setName (headTier, speakerTierName.string);   // rename the head tier to make it "diarized tier" to prevent running diarization on it in the future
+		speakerTiers [1] = static_cast <IntervalTier> (my tiers->at [headTierNumber]);
+		splitIntervalIntoWhisperSegments (speakerTiers [1], headTierNumber, originalTmin, originalTmax, speakerSegments [1]);
+
+		for (integer i = 2; i <= numberOfSpeakers; i ++) {
+			MelderString_copy (& speakerTierName, headTierName.get(), U"/sp", i);
+			const integer speakerTierNumber = getIntervalTier(
+					speakerTierName, headTierNumber + i - 2, false);
+			speakerTiers [i] = static_cast <IntervalTier> (my tiers->at [speakerTierNumber]);
+			splitIntervalIntoWhisperSegments (speakerTiers [i], speakerTierNumber, originalTmin, originalTmax, speakerSegments [i]);
+		}
+	} catch (MelderError) {
+		Melder_throw (me, U" & ", sound, U": interval not diarized.");
 	}
 }
 
@@ -1205,6 +1305,205 @@ autoSound Sound_readWithAdjacentAnnotationFiles_timit (conststring32 soundFileNa
 		return sound;
 	} catch (MelderError) {
 		Melder_throw (U"Sound “", soundFileName, U"” not read with adjacent TIMIT annotation files.");
+	}
+}
+
+autoTextGrid TextGrid_Sound_readFromCorpusGesprokenNederlands (conststring32 soundFileName, autoSound *out_sound) {
+	try {
+		structMelderFile file { };
+		Melder_pathToFile (soundFileName, & file);
+		if (out_sound)
+			*out_sound = Sound_readFromSoundFile (& file);
+		OrderedOf <structTextGrid> textgrids;
+
+		/*
+			The sound file resides in a folder like /Volumes/CGN_2.0.3/data/audio/wav/comp-a/nl/.
+			We extract the name of the sound file and of the enclosing folders.
+		*/
+
+		conststring32 soundName = MelderFile_name (& file);
+		const integer soundNamelength = Melder_length (soundName);
+		Melder_require (soundNamelength == 12,
+			U"Sound file name should be 12 characters long, but “", soundName, U"” is ", soundNamelength, U" characters long.");
+		Melder_require (Melder_stringMatchesCriterion (soundName, kMelder_string::ENDS_WITH, U".wav", true),
+			U"Sound file name should end in “.wav”, but it is “", soundName, U"”.");
+
+		autostring32 baseName = Melder_dup (soundName);
+		baseName [soundNamelength - 4] = U'\0';   // remove extension ".wav"
+
+		/*
+			Travel up to the data folder.
+		*/
+
+		structMelderFolder regionFolder { };
+		MelderFile_getParentFolder (& file, & regionFolder);
+		conststring32 regionName = MelderFolder_name (& regionFolder);
+		Melder_require (Melder_equ (regionName, U"vl") || Melder_equ (regionName, U"nl"),
+			U"Folder name should be “vl” or “nl”, not “", regionName, U"”.");
+
+		structMelderFolder compFolder { };
+		MelderFolder_getParentFolder (& regionFolder, & compFolder);
+		conststring32 compName = MelderFolder_name (& compFolder);
+		Melder_require (Melder_length (compName) == 6 && Melder_stringMatchesCriterion (compName, kMelder_string::STARTS_WITH, U"comp-", true),
+			U"Folder name should be “comp-” plus another letter, not “", compName, U"”.");
+
+		structMelderFolder wavFolder { };
+		MelderFolder_getParentFolder (& compFolder, & wavFolder);
+		conststring32 wavName = MelderFolder_name (& wavFolder);
+		Melder_require (Melder_stringMatchesCriterion (wavName, kMelder_string::EQUAL_TO, U"wav", true),
+			U"Folder name should be “wav”, not “", wavName, U"”.");
+
+		structMelderFolder audioFolder { };
+		MelderFolder_getParentFolder (& wavFolder, & audioFolder);
+		conststring32 audioName = MelderFolder_name (& audioFolder);
+		Melder_require (Melder_stringMatchesCriterion (audioName, kMelder_string::EQUAL_TO, U"audio", true),
+			U"Folder name should be “audio”, not “", audioName, U"”.");
+
+		structMelderFolder dataFolder { };
+		MelderFolder_getParentFolder (& audioFolder, & dataFolder);
+		conststring32 dataName = MelderFolder_name (& dataFolder);
+		Melder_require (Melder_stringMatchesCriterion (dataName, kMelder_string::EQUAL_TO, U"data", true),
+			U"Folder name should be “data”, not “", dataName, U"”.");
+
+		/*
+			Travel down to the annotation text folder.
+		*/
+		structMelderFolder annotFolder { };
+		MelderFolder_getSubfolder (& dataFolder, U"annot", & annotFolder);
+		structMelderFolder annotTextFolder { };
+		MelderFolder_getSubfolder (& annotFolder, U"text", & annotTextFolder);
+
+		/*
+			Read the .ort file.
+		*/
+		structMelderFolder ortFolder { };
+		MelderFolder_getSubfolder (& annotTextFolder, U"ort", & ortFolder);
+		structMelderFolder ortCompFolder { };
+		MelderFolder_getSubfolder (& ortFolder, compName, & ortCompFolder);
+		structMelderFolder ortRegionFolder { };
+		MelderFolder_getSubfolder (& ortCompFolder, regionName, & ortRegionFolder);
+		structMelderFile ortFile { };
+		MelderFolder_getFile (& ortRegionFolder, Melder_cat (baseName.get(), U".ort.gz"), & ortFile);
+		autoDaata ortData = Data_readFromFile (& ortFile);
+		Melder_require (Thing_isa (ortData.get(), classTextGrid),
+			U"The file ", MelderFile_messageName (& ortFile), U" contains a ", Thing_className (ortData.get()), U" instead of a TextGrid.");
+		autoTextGrid ort = ortData.static_cast_move <structTextGrid>();
+		for (integer itier = 1; itier <= ort -> tiers->size; itier ++)
+			TextGrid_setTierName (ort.get(), itier, Melder_dup (Melder_cat (U"ort/", ort -> tiers->at [itier] -> name.get())).get());
+		textgrids. addItem_ref (ort.get());
+
+		/*
+			Read the .awd file.
+		*/
+		structMelderFolder awdFolder { };
+		MelderFolder_getSubfolder (& annotTextFolder, U"awd", & awdFolder);
+		structMelderFolder awdCompFolder { };
+		MelderFolder_getSubfolder (& awdFolder, compName, & awdCompFolder);
+		structMelderFolder awdRegionFolder { };
+		MelderFolder_getSubfolder (& awdCompFolder, regionName, & awdRegionFolder);
+		structMelderFile awdFile { };
+		MelderFolder_getFile (& awdRegionFolder, Melder_cat (baseName.get(), U".awd.gz"), & awdFile);
+		autoDaata awdData = Data_readFromFile (& awdFile);
+		Melder_require (Thing_isa (awdData.get(), classTextGrid),
+			U"The file ", MelderFile_messageName (& awdFile), U" contains a ", Thing_className (awdData.get()), U" instead of a TextGrid.");
+		autoTextGrid awd = awdData.static_cast_move <structTextGrid>();
+		for (integer itier = 1; itier <= awd -> tiers->size; itier ++)
+			TextGrid_setTierName (awd.get(), itier, Melder_dup (Melder_cat (U"awd/", awd -> tiers->at [itier] -> name.get())).get());
+		textgrids. addItem_ref (awd.get());
+
+		/*
+			Read the .fon file.
+		*/
+		structMelderFolder fonFolder { };
+		MelderFolder_getSubfolder (& annotTextFolder, U"fon", & fonFolder);
+		structMelderFolder fonCompFolder { };
+		MelderFolder_getSubfolder (& fonFolder, compName, & fonCompFolder);
+		structMelderFolder fonRegionFolder { };
+		MelderFolder_getSubfolder (& fonCompFolder, regionName, & fonRegionFolder);
+		structMelderFile fonFile { };
+		MelderFolder_getFile (& fonRegionFolder, Melder_cat (baseName.get(), U".fon.gz"), & fonFile);
+		autoDaata fonData;
+		if (MelderFile_readable (& fonFile)) {
+			fonData = Data_readFromFile (& fonFile);
+			Melder_require (Thing_isa (fonData.get(), classTextGrid),
+				U"The file ", MelderFile_messageName (& fonFile), U" contains a ", Thing_className (fonData.get()), U" instead of a TextGrid.");
+		}
+		autoTextGrid fon;
+		if (fonData) {
+			fon = fonData.static_cast_move <structTextGrid>();
+			for (integer itier = 1; itier <= fon -> tiers->size; itier ++)
+				TextGrid_setTierName (fon.get(), itier, Melder_dup (Melder_cat (U"fon/", fon -> tiers->at [itier] -> name.get())).get());
+			textgrids. addItem_ref (fon.get());
+		}
+
+		autoTextGrid me = TextGrids_merge (& textgrids, true);
+		for (integer itier = 1; itier <= my tiers->size; itier ++)
+			TextGrid_setTierName (me.get(), itier, replace_STR (my tiers->at [itier] -> name.get(), U"_", U"/", 0).get());
+		TextGrid_checkInvariants_e (me.get(), true);
+
+		if (out_sound)
+			Thing_setName (out_sound->get(), baseName.get());
+		Thing_setName (me.get(), baseName.get());
+		return me;
+	} catch (MelderError) {
+		Melder_throw (U"Sound “", soundFileName, U"” not read with adjacent CGN annotation files.");
+	}
+}
+
+autoTextGrid TextGrid_Sound_readFromKielCorpus (conststring32 soundFileName, autoSound *out_sound) {
+	try {
+		structMelderFile file { };
+		Melder_pathToFile (soundFileName, & file);
+		if (out_sound)
+			*out_sound = Sound_readFromSoundFile (& file);
+		OrderedOf <structTextGrid> textgrids;
+
+		/*
+			The sound file resides in a folder like "~/Dropbox/Corpora/Kiel/Vol4_DVD1/l01/chan_cje.
+			We extract the name of the sound file and of the enclosing folders.
+		*/
+
+		conststring32 soundName = MelderFile_name (& file);
+		const integer soundNamelength = Melder_length (soundName);
+		Melder_require (soundNamelength == 10,
+			U"Sound file name should be 10 characters long, but “", soundName, U"” is ", soundNamelength, U" characters long.");
+		Melder_require (Melder_stringMatchesCriterion (soundName, kMelder_string::ENDS_WITH, U".wav", true),
+			U"Sound file name should end in “.wav”, but it is “", soundName, U"”.");
+
+		autostring32 baseName = Melder_dup (soundName);
+		baseName [soundNamelength - 4] = U'\0';   // remove extension ".wav"
+
+		/*
+			Travel up to the speaker folder.
+		*/
+
+		structMelderFolder speakerFolder { };
+		MelderFile_getParentFolder (& file, & speakerFolder);
+		conststring32 speakerName = MelderFolder_name (& speakerFolder);
+
+		/*
+			Read the .s1h file.
+		*/
+		structMelderFile annotationFile { };
+		MelderFolder_getFile (& speakerFolder, Melder_cat (baseName.get(), U".s1h"), & annotationFile);
+		autoDaata annotationData = Data_readFromFile (& annotationFile);
+		Melder_require (Thing_isa (annotationData.get(), classTextGrid),
+			U"The file ", MelderFile_messageName (& annotationFile), U" contains a ", Thing_className (annotationData.get()), U" instead of a TextGrid.");
+		autoTextGrid ort = annotationData.static_cast_move <structTextGrid>();
+		for (integer itier = 1; itier <= ort -> tiers->size; itier ++)
+			TextGrid_setTierName (ort.get(), itier, Melder_dup (Melder_cat (U"ort/", ort -> tiers->at [itier] -> name.get())).get());
+		textgrids. addItem_ref (ort.get());
+
+		autoTextGrid me = TextGrids_merge (& textgrids, true);
+		for (integer itier = 1; itier <= my tiers->size; itier ++)
+			TextGrid_setTierName (me.get(), itier, replace_STR (my tiers->at [itier] -> name.get(), U"_", U"/", 0).get());
+
+		if (out_sound)
+			Thing_setName (out_sound->get(), baseName.get());
+		Thing_setName (me.get(), baseName.get());
+		return me;
+	} catch (MelderError) {
+		Melder_throw (U"Sound “", soundFileName, U"” not read with adjacent Kiel annotation files.");
 	}
 }
 

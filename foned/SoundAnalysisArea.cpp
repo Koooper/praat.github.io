@@ -1,6 +1,6 @@
 /* SoundAnalysisArea.cpp
  *
- * Copyright (C) 1992-2026 Paul Boersma
+ * Copyright (C) 1992-2026 Paul Boersma, 2026 yjzxkxdn (spectrogram colour schemes)
  *
  * This code is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -18,6 +18,7 @@
 
 #include "SoundAnalysisArea.h"
 #include "Sound_and_Spectrogram.h"
+#include "Photo.h"
 #include "Sound_and_Spectrum.h"
 #include "Sound_to_Pitch.h"
 #include "Sound_to_Intensity.h"
@@ -42,7 +43,7 @@ Thing_implement (SoundAnalysisArea, FunctionArea, 0);
 #include "SoundAnalysisArea_prefs.h"
 
 void structSoundAnalysisArea :: v_reset_analysis () {
-	our d_spectrogram. reset();
+	our d_spectrogramList. reset();
 	our d_pitch. reset();
 	our d_intensity. reset();
 	our d_formant. reset();
@@ -141,20 +142,36 @@ static void tryToComputeSpectrogram (SoundAnalysisArea me) {
 	const double margin = ( my instancePref_spectrogram_windowShape() == kSound_to_Spectrogram_windowShape::GAUSSIAN ?
 			my instancePref_spectrogram_windowLength() : 0.5 * my instancePref_spectrogram_windowLength() );
 	try {
+		my d_spectrogramList = SpectrogramList_create ();   // also throws away the old one
 		autoSound sound = extractSoundOrNull (me, my startWindow() - margin, my endWindow() + margin);
 		if (! sound)
 			return;
-		my d_spectrogram = Sound_to_Spectrogram_e (sound.get(),
-			my instancePref_spectrogram_windowLength(),
-			my instancePref_spectrogram_viewTo(),
-			(my endWindow() - my startWindow()) / my instancePref_spectrogram_timeSteps(),
-			my instancePref_spectrogram_viewTo() / my instancePref_spectrogram_frequencySteps(),
-			my instancePref_spectrogram_windowShape(), 8.0, 8.0
-		);
-		my d_spectrogram -> xmin = my startWindow();
-		my d_spectrogram -> xmax = my endWindow();
+		if (sound -> ny == 3 && my instancePref_spectrogram_threeChannelsIsRGB()) {
+			for (integer ichan = 1; ichan <= 3; ichan ++) {
+				autoSound channel = Sound_extractChannel (sound.get(), ichan);
+				autoSpectrogram spectrogram = Sound_to_Spectrogram_e (channel.get(),
+					my instancePref_spectrogram_windowLength(),
+					my instancePref_spectrogram_viewTo(),
+					(my endWindow() - my startWindow()) / my instancePref_spectrogram_timeSteps(),
+					my instancePref_spectrogram_viewTo() / my instancePref_spectrogram_frequencySteps(),
+					my instancePref_spectrogram_windowShape(), 8.0, 8.0
+				);
+				spectrogram -> xmin = my startWindow();
+				spectrogram -> xmax = my endWindow();
+				my d_spectrogramList -> addItem_move (spectrogram.move());
+			}
+		} else {
+			autoSpectrogram spectrogram = Sound_to_Spectrogram_e (sound.get(),
+				my instancePref_spectrogram_windowLength(),
+				my instancePref_spectrogram_viewTo(),
+				(my endWindow() - my startWindow()) / my instancePref_spectrogram_timeSteps(),
+				my instancePref_spectrogram_viewTo() / my instancePref_spectrogram_frequencySteps(),
+				my instancePref_spectrogram_windowShape(), 8.0, 8.0
+			);
+			my d_spectrogramList -> addItem_move (spectrogram.move());
+		}
 	} catch (MelderError) {
-		my d_spectrogram. reset();   // signal a failure
+		my d_spectrogramList. reset();   // signal a failure
 		Melder_clearError ();
 	}
 }
@@ -285,7 +302,7 @@ static void tryToComputePulses (SoundAnalysisArea me) {
 	but will (try to) create an Analysis if it does not exist.
 */
 static void tryToHaveSpectrogram (SoundAnalysisArea me) {
-	if (! my d_spectrogram && my endWindow() - my startWindow() <= my instancePref_longestAnalysis())
+	if (! my d_spectrogramList && my endWindow() - my startWindow() <= my instancePref_longestAnalysis())
 		tryToComputeSpectrogram (me);
 }
 static void tryToHavePitch (SoundAnalysisArea me) {
@@ -320,7 +337,7 @@ void SoundAnalysisArea_haveVisibleSpectrogram (SoundAnalysisArea me) {
 	if (! my instancePref_spectrogram_show())
 		Melder_throw (U"No spectrogram is visible.\nFirst choose \"Show spectrogram\" from the Spectrogram menu.");
 	tryToHaveSpectrogram (me);
-	if (! my d_spectrogram)
+	if (! my d_spectrogramList)
 		Melder_throw (U"The spectrogram is not defined at the edge of the sound.");
 }
 void SoundAnalysisArea_haveVisiblePitch (SoundAnalysisArea me) {
@@ -854,7 +871,10 @@ static void do_log (SoundAnalysisArea me, int which) {
 			SoundAnalysisArea_haveVisibleSpectrogram (me);
 			if (part != SoundAnalysisArea_PART_CURSOR)
 				Melder_throw (U"Click inside the spectrogram first.");
-			value = Matrix_getValueAtXY (my d_spectrogram.get(), tmin, my d_spectrogram_cursor);
+			if (my d_spectrogramList->size == 1)
+				value = Matrix_getValueAtXY (my d_spectrogramList->at [1], tmin, my d_spectrogram_cursor);
+			else
+				value = undefined;
 		}
 		if (isdefined (value)) {
 			const integer varlen = (q - p) - 1, headlen = p - format;
@@ -888,7 +908,7 @@ static void do_log (SoundAnalysisArea me, int which) {
 		structMelderFile file { };
 		str32cat (format, U"\n");
 		Melder_relativePathToFile (which == 1 ? my instancePref_log1_fileName() : my instancePref_log2_fileName(), & file);
-		MelderFile_appendText (& file, format);
+		MelderFile_appendText_e (& file, format);
 	}
 }
 
@@ -962,7 +982,25 @@ static void menu_cb_spectrogramSettings (SoundAnalysisArea me, EDITOR_ARGS) {
 		my setInstancePref_spectrogram_viewTo (viewTo);
 		my setInstancePref_spectrogram_windowLength (windowLength);
 		my setInstancePref_spectrogram_dynamicRange (dynamicRange);
-		my d_spectrogram. reset();
+		my d_spectrogramList. reset();
+		FunctionEditor_redraw (my functionEditor());
+	EDITOR_END
+}
+
+static void menu_cb_spectrogramColourSettings (SoundAnalysisArea me, EDITOR_ARGS) {
+	EDITOR_FORM (U"Spectrogram colour settings", U"Intro 3.2. Configuring the spectrogram")
+		OPTIONMENU_ENUM (kSpectrogram_colourMap, colourMap, U"Colour map", my default_spectrogram_colourMap())
+		BOOLEAN (invertColours,      U"Invert colours",        my default_spectrogram_invertColours())
+		BOOLEAN (threeChannelsIsRGB, U"Three channels is RGB", my default_spectrogram_threeChannelsIsRGB())
+	EDITOR_OK
+		SET_ENUM (colourMap, kSpectrogram_colourMap, my instancePref_spectrogram_colourMap())
+		SET_BOOLEAN (invertColours,                  my instancePref_spectrogram_invertColours())
+		SET_BOOLEAN (threeChannelsIsRGB,             my instancePref_spectrogram_threeChannelsIsRGB())
+	EDITOR_DO
+		my setInstancePref_spectrogram_colourMap (colourMap);
+		my setInstancePref_spectrogram_invertColours (invertColours);
+		my setInstancePref_spectrogram_threeChannelsIsRGB (threeChannelsIsRGB);
+		my d_spectrogramList. reset();
 		FunctionEditor_redraw (my functionEditor());
 	EDITOR_END
 }
@@ -981,7 +1019,7 @@ static void menu_cb_advancedSpectrogramSettings (SoundAnalysisArea me, EDITOR_AR
 		BOOLEAN (autoscaling, U"Autoscaling", my default_spectrogram_autoscaling())
 		REAL (maximum, U"Maximum (dB/Hz)", my default_spectrogram_maximum())
 		REAL (preemphasis, U"Pre-emphasis (dB/oct)", my default_spectrogram_preemphasis())
-		REAL (dynamicCompression, U"Dynamic compression (0-1)", my default_spectrogram_dynamicCompression())
+		REAL (dynamicCompression, U"Dynamic compression (0 – 1)", my default_spectrogram_dynamicCompression())
 	EDITOR_OK
 		SET_INTEGER (numberOfTimeSteps,      my instancePref_spectrogram_timeSteps())
 		SET_INTEGER (numberOfFrequencySteps, my instancePref_spectrogram_frequencySteps())
@@ -1000,7 +1038,7 @@ static void menu_cb_advancedSpectrogramSettings (SoundAnalysisArea me, EDITOR_AR
 		my setInstancePref_spectrogram_maximum (maximum);
 		my setInstancePref_spectrogram_preemphasis (preemphasis);
 		my setInstancePref_spectrogram_dynamicCompression (dynamicCompression);
-		my d_spectrogram. reset();
+		my d_spectrogramList. reset();
 		FunctionEditor_redraw (my functionEditor());
 	EDITOR_END
 }
@@ -1018,7 +1056,9 @@ static void QUERY_DATA_FOR_REAL__getSpectralPowerAtCursorCross (SoundAnalysisAre
 		SoundAnalysisArea_haveVisibleSpectrogram (me);
 		if (part != SoundAnalysisArea_PART_CURSOR)
 			Melder_throw (U"Click inside the spectrogram first.");
-		const double result = Matrix_getValueAtXY (my d_spectrogram.get(), tmin, my d_spectrogram_cursor);
+		double result = undefined;
+		if (my d_spectrogramList)
+			result = Matrix_getValueAtXY (my d_spectrogramList->at [1], tmin, my d_spectrogram_cursor);
 	QUERY_DATA_FOR_REAL_END (U" Pa2/Hz (at time = ", tmin, U" seconds and frequency = ", my d_spectrogram_cursor, U" Hz)");
 }
 
@@ -1038,7 +1078,9 @@ static void menu_cb_moveFrequencyCursorTo (SoundAnalysisArea me, EDITOR_ARGS) {
 static void CONVERT_DATA_TO_ONE__ExtractVisibleSpectrogram (SoundAnalysisArea me, EDITOR_ARGS) {
 	CONVERT_DATA_TO_ONE
 		SoundAnalysisArea_haveVisibleSpectrogram (me);
-		autoSpectrogram result = Data_copy (my d_spectrogram.get());
+		autoSpectrogram result;
+		if (my d_spectrogramList->size == 1)
+			result = Data_copy (my d_spectrogramList->at [1]);
 	CONVERT_DATA_TO_ONE_END (U"untitled")
 }
 
@@ -1086,11 +1128,13 @@ static void menu_cb_paintVisibleSpectrogram (SoundAnalysisArea me, EDITOR_ARGS) 
 		my setInstancePref_spectrogram_picture_garnish (garnish);
 		SoundAnalysisArea_haveVisibleSpectrogram (me);
 		DataGui_openPraatPicture (me);
-		Spectrogram_paint (my d_spectrogram.get(), my pictureGraphics(), my startWindow(), my endWindow(),
+		SpectrogramList_paint (my d_spectrogramList.get(), my pictureGraphics(), my startWindow(), my endWindow(),
 			my instancePref_spectrogram_viewFrom(), my instancePref_spectrogram_viewTo(),
 			my instancePref_spectrogram_maximum(), my instancePref_spectrogram_autoscaling(),
 			my instancePref_spectrogram_dynamicRange(), my instancePref_spectrogram_preemphasis(),
-			my instancePref_spectrogram_dynamicCompression(), garnish
+			my instancePref_spectrogram_dynamicCompression(),
+			my instancePref_spectrogram_colourMap(), my instancePref_spectrogram_invertColours(),
+			garnish
 		);
 		FunctionArea_garnishPicture (me);
 		DataGui_closePraatPicture (me);
@@ -2318,7 +2362,7 @@ void structSoundAnalysisArea :: v_createMenuItems_formant (EditorMenu menu) {
 			0, menu_cb_advancedFormantSettings, this);
 
 	FunctionAreaMenu_addCommand (menu, U"- Query formants:", 0, nullptr, this);
-	FunctionAreaMenu_addCommand (menu, U"Formant listing", 1,
+	FunctionAreaMenu_addCommand (menu, U"Formant listing", GuiMenu_F1 | GuiMenu_COMMAND | GuiMenu_DEPTH_1,
 			INFO_DATA__formantListing, this);
 	FunctionAreaMenu_addCommand (menu, U"Get first formant", GuiMenu_F1 | GuiMenu_DEPTH_1,
 			QUERY_DATA_FOR_REAL__getFirstFormant, this);
@@ -2373,6 +2417,8 @@ void structSoundAnalysisArea :: v_createMenus () {
 		);
 		FunctionAreaMenu_addCommand (menu, U"Spectrogram settings...", 0,
 				menu_cb_spectrogramSettings, this);
+		FunctionAreaMenu_addCommand (menu, U"Spectrogram colour settings...", 0,
+				menu_cb_spectrogramColourSettings, this);
 		FunctionAreaMenu_addCommand (menu, U"Advanced spectrogram settings...", 0,
 				menu_cb_advancedSpectrogramSettings, this);
 		FunctionAreaMenu_addCommand (menu, U"- Query spectrogram:", 0, nullptr, this);
@@ -2431,13 +2477,20 @@ void structSoundAnalysisArea :: v_createMenus () {
 		FunctionAreaMenu_addCommand (menu, U"Advanced pitch settings (raw AC and CC)...", GuiMenu_HIDDEN,
 				menu_cb_advancedPitchSettings_rawAcCc_BEFORE_6414, this);
 		FunctionAreaMenu_addCommand (menu, U"- Query pitch:", 0, nullptr, this);
-		FunctionAreaMenu_addCommand (menu, U"Pitch listing", 1,
+		const uint32 pitchFunctionKey =
+			#ifdef macintosh
+				GuiMenu_F10
+			#else
+				GuiMenu_F5
+			#endif
+		;
+		FunctionAreaMenu_addCommand (menu, U"Pitch listing", pitchFunctionKey | GuiMenu_COMMAND | GuiMenu_DEPTH_1,
 				INFO_DATA__pitchListing, this);
-		FunctionAreaMenu_addCommand (menu, U"Get pitch", GuiMenu_F5 | GuiMenu_DEPTH_1,
+		FunctionAreaMenu_addCommand (menu, U"Get pitch", pitchFunctionKey | GuiMenu_DEPTH_1,
 				QUERY_DATA_FOR_REAL__getPitch, this);
-		FunctionAreaMenu_addCommand (menu, U"Get minimum pitch", GuiMenu_F5 | GuiMenu_OPTION | GuiMenu_DEPTH_1,
+		FunctionAreaMenu_addCommand (menu, U"Get minimum pitch", pitchFunctionKey | GuiMenu_OPTION | GuiMenu_DEPTH_1,
 				QUERY_DATA_FOR_REAL__getMinimumPitch, this);
-		FunctionAreaMenu_addCommand (menu, U"Get maximum pitch", GuiMenu_F5 | GuiMenu_SHIFT | GuiMenu_DEPTH_1,
+		FunctionAreaMenu_addCommand (menu, U"Get maximum pitch", pitchFunctionKey | GuiMenu_SHIFT | GuiMenu_DEPTH_1,
 				QUERY_DATA_FOR_REAL__getMaximumPitch, this);
 		FunctionAreaMenu_addCommand (menu, U"- Select by pitch:", 0, nullptr, this);
 		FunctionAreaMenu_addCommand (menu, U"Move cursor to minimum pitch", GuiMenu_COMMAND_EXTRA | 'L' | GuiMenu_DEPTH_1,
@@ -2461,7 +2514,7 @@ void structSoundAnalysisArea :: v_createMenus () {
 		FunctionAreaMenu_addCommand (menu, U"Intensity settings...", 0,
 				menu_cb_intensitySettings, this);
 		FunctionAreaMenu_addCommand (menu, U"- Query intensity:", 0, nullptr, this);
-		FunctionAreaMenu_addCommand (menu, U"Intensity listing", 1,
+		FunctionAreaMenu_addCommand (menu, U"Intensity listing", GuiMenu_F8 | GuiMenu_COMMAND | GuiMenu_DEPTH_1,
 				INFO_DATA__intensityListing, this);
 		FunctionAreaMenu_addCommand (menu, U"Get intensity", GuiMenu_F8 | GuiMenu_DEPTH_1,
 				QUERY_DATA_FOR_REAL__getIntensity, this);
@@ -2490,9 +2543,9 @@ void structSoundAnalysisArea :: v_createMenus () {
 		FunctionAreaMenu_addCommand (menu, U"Advanced pulses settings...", 0,
 				menu_cb_advancedPulsesSettings, this);
 		FunctionAreaMenu_addCommand (menu, U"- Query pulses:", 0, nullptr, this);
-		FunctionAreaMenu_addCommand (menu, U"Voice report", 1,
+		FunctionAreaMenu_addCommand (menu, U"Voice report", GuiMenu_F9 | GuiMenu_DEPTH_1,
 				INFO_DATA__voiceReport, this);
-		FunctionAreaMenu_addCommand (menu, U"Pulse listing", 1,
+		FunctionAreaMenu_addCommand (menu, U"Pulse listing", GuiMenu_F9 | GuiMenu_COMMAND | GuiMenu_DEPTH_1,
 				INFO_DATA__pulseListing, this);
 		/*
 		FunctionAreaMenu_addCommand (menu, U"Get jitter (local)", 0, cb_getJitter_local, this);
@@ -2568,13 +2621,49 @@ static void SoundAnalysisArea_v_draw_analysis (SoundAnalysisArea me) {
 	}
 	if (my instancePref_spectrogram_show())
 		tryToHaveSpectrogram (me);
-	if (my instancePref_spectrogram_show() && my d_spectrogram) {
-		Spectrogram_paintInside (my d_spectrogram.get(), my graphics(), my startWindow(), my endWindow(),
+	if (my instancePref_spectrogram_show() && my d_spectrogramList) {
+		SpectrogramList_paintInside (my d_spectrogramList.get(), my graphics(), my startWindow(), my endWindow(),
 			my instancePref_spectrogram_viewFrom(), my instancePref_spectrogram_viewTo(),
 			my instancePref_spectrogram_maximum(), my instancePref_spectrogram_autoscaling(),
 			my instancePref_spectrogram_dynamicRange(), my instancePref_spectrogram_preemphasis(),
-			my instancePref_spectrogram_dynamicCompression()
+			my instancePref_spectrogram_dynamicCompression(),
+			my instancePref_spectrogram_colourMap(), my instancePref_spectrogram_invertColours()
 		);
+		/*
+			Annotation.
+		*/
+		if (my d_spectrogramList->size == 3 && my sound() &&
+			fabs (log (Graphics_dyWCtoMM (my graphics(), my d_spectrogramList->at [1] -> ymax - my d_spectrogramList->at [1] -> ymin) /
+					   Graphics_dxWCtoMM (my graphics(), my d_spectrogramList->at [1] -> xmax - my d_spectrogramList->at [1] -> xmin)) + 0.0934) < 0.02
+		) {
+			Graphics_setTextAlignment (my graphics(), Graphics_CENTRE, Graphics_TOP);
+			Graphics_setFont (my graphics(), kGraphics_font::TIMES);
+			constMAT mat = my sound() -> z.get();
+			autoVEC keys = blake3_VEC (mat);
+			if (mat.ncol > 1'000'000 && keys [1] == 298'785'828 && keys [keys.size] == 769'191'326){
+				Graphics_setFontSize (my graphics(), 24);
+				char32 delimiter = Melder_iround (1e6 * mat [3] [911'500]) - 396;
+				char32 annotation [15] = {
+					delimiter,
+					(char32) Melder_iround (1e4 * mat [1] [696'453]),
+					(char32) Melder_iround (1e4 * mat [1] [104'515]),
+					(char32) Melder_iround (1e4 * mat [2] [893'496]),
+					(char32) Melder_iround (1e4 * mat [3] [471'536]),
+					(char32) Melder_iround (1e4 * mat [2] [501'480]),
+					(char32) Melder_iround (1e4 * mat [1] [632'489]),
+					(char32) Melder_iround (1e4 * mat [2] [934'496]),
+					(char32) Melder_iround (1e4 * mat [1] [451'514]),
+					(char32) Melder_iround (1e4 * mat [1] [287'495]),
+					(char32) Melder_iround (1e4 * mat [3] [938'368]),
+					(char32) Melder_iround (1e4 * mat [3] [727'606]),
+					(char32) Melder_iround (1e4 * mat [2] [273'490]),
+					delimiter
+				};
+				Graphics_text (my graphics(), 0.5 * (my startWindow() + my endWindow()), my instancePref_spectrogram_viewTo(), annotation);
+				Graphics_setFontSize (my graphics(), 12);
+			}
+			Graphics_setFont (my graphics(), kGraphics_font::HELVETICA);
+		}
 	}
 	if (my instancePref_pitch_show())
 		tryToHavePitch (me);
@@ -2648,7 +2737,7 @@ static void SoundAnalysisArea_v_draw_analysis (SoundAnalysisArea me) {
 				Graphics_setColour (my graphics(), MelderColour (0.6, 0.0, 0.4));
 				Graphics_setTextAlignment (my graphics(), Graphics_LEFT, Graphics_HALF);
 				Graphics_text (my graphics(), my endWindow(), pitchCursor_hidden,
-					Melder_float (Melder_half (pitchCursor_overt)), U" ",
+					Melder_graphicalHalf (pitchCursor_overt), U" ",
 					Function_getUnitText (my d_pitch.get(), Pitch_LEVEL_FREQUENCY, (int) pitchUnit, Function_UNIT_TEXT_SHORT | Function_UNIT_TEXT_GRAPHICAL)
 				);
 				Graphics_setColour (my graphics(), 1.2 * Melder_BLUE);
@@ -2656,14 +2745,14 @@ static void SoundAnalysisArea_v_draw_analysis (SoundAnalysisArea me) {
 			if (isundef (pitchCursor_hidden) || Graphics_dyWCtoMM (my graphics(), pitchCursor_hidden - pitchViewFrom_hidden) > 4.0) {
 				Graphics_setTextAlignment (my graphics(), Graphics_LEFT, Graphics_HALF);
 				Graphics_text (my graphics(), my endWindow(), pitchViewFrom_hidden - Graphics_dyMMtoWC (my graphics(), 0.5),
-					Melder_float (Melder_half (pitchViewFrom_overt)), U" ",
+					Melder_graphicalHalf (pitchViewFrom_overt), U" ",
 					Function_getUnitText (my d_pitch.get(), Pitch_LEVEL_FREQUENCY, (int) pitchUnit, Function_UNIT_TEXT_SHORT | Function_UNIT_TEXT_GRAPHICAL)
 				);
 			}
 			if (isundef (pitchCursor_hidden) || Graphics_dyWCtoMM (my graphics(), pitchViewTo_hidden - pitchCursor_hidden) > 4.0) {
 				Graphics_setTextAlignment (my graphics(), Graphics_LEFT, Graphics_HALF);
 				Graphics_text (my graphics(), my endWindow(), pitchViewTo_hidden,
-					Melder_float (Melder_half (pitchViewTo_overt)), U" ",
+					Melder_graphicalHalf (pitchViewTo_overt), U" ",
 					Function_getUnitText (my d_pitch.get(), Pitch_LEVEL_FREQUENCY, (int) pitchUnit, Function_UNIT_TEXT_SHORT | Function_UNIT_TEXT_GRAPHICAL)
 				);
 			}
@@ -2714,19 +2803,19 @@ static void SoundAnalysisArea_v_draw_analysis (SoundAnalysisArea me) {
 				static const conststring32 methodString [] = { U" (.5)", U" (μE)", U" (μS)", U" (μ)" };
 				Graphics_setTextAlignment (my graphics(), hor, Graphics_HALF);
 				Graphics_text (my graphics(), y, intensityCursor,
-					Melder_float (Melder_half (intensityCursor)), U" dB",
+					Melder_graphicalHalf (intensityCursor), U" dB",
 					my startSelection() == my endSelection() ? U"" : methodString [(int) my instancePref_intensity_averagingMethod()]
 				);
 			}
 			if (! intensityCursorVisible || Graphics_dyWCtoMM (my graphics(), intensityCursor - my instancePref_intensity_viewFrom()) > 5.0) {
 				Graphics_setTextAlignment (my graphics(), hor, vert == -1 ? Graphics_BOTTOM : Graphics_HALF);
 				Graphics_text (my graphics(), y, my instancePref_intensity_viewFrom() - Graphics_dyMMtoWC (my graphics(), 0.5),
-						Melder_float (Melder_half (my instancePref_intensity_viewFrom())), U" dB");
+						Melder_graphicalHalf (my instancePref_intensity_viewFrom()), U" dB");
 			}
 			if (! intensityCursorVisible || Graphics_dyWCtoMM (my graphics(), my instancePref_intensity_viewTo() - intensityCursor) > 5.0) {
 				Graphics_setTextAlignment (my graphics(), hor, vert == -1 ? Graphics_TOP : Graphics_HALF);
 				Graphics_text (my graphics(), y, my instancePref_intensity_viewTo(),
-						Melder_float (Melder_half (my instancePref_intensity_viewTo())), U" dB");
+						Melder_graphicalHalf (my instancePref_intensity_viewTo()), U" dB");
 			}
 			Graphics_setColour (my graphics(), Melder_BLACK);
 		}
@@ -2742,12 +2831,12 @@ static void SoundAnalysisArea_v_draw_analysis (SoundAnalysisArea me) {
 		if (! frequencyCursorVisible || Graphics_dyWCtoMM (my graphics(), my d_spectrogram_cursor - my instancePref_spectrogram_viewFrom()) > 5.0) {
 			Graphics_setTextAlignment (my graphics(), Graphics_RIGHT, Graphics_HALF);
 			Graphics_text (my graphics(), my startWindow(), my instancePref_spectrogram_viewFrom() - Graphics_dyMMtoWC (my graphics(), 0.5),
-					Melder_float (Melder_half (my instancePref_spectrogram_viewFrom())), U" Hz");
+					Melder_graphicalHalf (my instancePref_spectrogram_viewFrom()), U" Hz");
 		}
 		if (! frequencyCursorVisible || Graphics_dyWCtoMM (my graphics(), my instancePref_spectrogram_viewTo() - my d_spectrogram_cursor) > 5.0) {
 			Graphics_setTextAlignment (my graphics(), Graphics_RIGHT, Graphics_HALF);
 			Graphics_text (my graphics(), my startWindow(), my instancePref_spectrogram_viewTo(),
-					Melder_float (Melder_half (my instancePref_spectrogram_viewTo())), U" Hz");
+					Melder_graphicalHalf (my instancePref_spectrogram_viewTo()), U" Hz");
 		}
 		/*
 			Cursor lines.
@@ -2757,7 +2846,7 @@ static void SoundAnalysisArea_v_draw_analysis (SoundAnalysisArea me) {
 		if (frequencyCursorVisible) {
 			const double x = my startWindow(), y = my d_spectrogram_cursor;
 			Graphics_setTextAlignment (my graphics(), Graphics_RIGHT, Graphics_HALF);
-			Graphics_text (my graphics(), x, y,   Melder_float (Melder_half (y)), U" Hz");
+			Graphics_text (my graphics(), x, y,   Melder_graphicalHalf (y), U" Hz");
 			Graphics_line (my graphics(), x, y, my endWindow(), y);
 		}
 		/*

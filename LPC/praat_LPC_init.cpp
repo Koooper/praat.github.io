@@ -37,6 +37,9 @@
 #include "LPC_to_Spectrum.h"
 #include "NUM2.h"
 #include "PowerCepstrum.h"
+#include "PowerCepstrogram.h"
+#include "praat_TimeVector.h"
+#include "Sound_to_CPP.h"
 #include "Sound_to_PowerCepstrogram.h"
 #include "Sound_and_LPC.h"
 #include "Sound_to_Formant_mt.h"
@@ -58,6 +61,121 @@ static const conststring32 MODIFY_BUTTON   = U"Modify -";
 
 void praat_CC_init (ClassInfo klas);
 void praat_TimeFrameSampled_query_init (ClassInfo klas);
+
+DIRECT (HELP__CPP_help) {
+	HELP (U"CPP")
+}
+
+FORM (PREFS__PowerCepstrum_CPPcompatibilitySettings, U"CPP compatibility settings", U"CPP compatibility settings...") {
+	OPTIONMENU_ENUM (kCepstrum_CPPcompatibility, compatibility, U"Compatible with", kCepstrum_CPPcompatibility::DEFAULT)
+OK
+	SET_ENUM (compatibility, kCepstrum_CPPcompatibility, PowerCepstrum_getCPPcompatibility ())
+DO
+	PREFS
+		PowerCepstrum_CPPcompatibilitySettings (compatibility);
+	PREFS_END
+}
+
+FORM (GRAPHICS_EACH__CPP_draw, U"CPP: Draw", U"") {
+	REAL (tmin, U"left Time range (s)", U"0.0")
+	REAL (tmax, U"right Time range (s)", U"0.0 (=all)")
+	POSITIVE (cppmax, U"Maximum CPP (dB)", U"100.0")
+	BOOLEAN (garnish, U"Garnish", U"yes");
+	OK
+DO
+	GRAPHICS_EACH (CPP)
+		CPP_draw (me, GRAPHICS, tmin, tmax, 0.0, cppmax, garnish);
+	GRAPHICS_EACH_END
+}
+
+FORM (REAL_CPP_getMaximum, U"CPP: Get maximum", U"CPP: Get maximum...") {
+	praat_TimeVector_INTERPOLATED_EXTREMUM (fromTime, toTime, interpolation)
+	OK
+DO
+	QUERY_ONE_FOR_REAL (CPP)
+		const double result = Vector_getMaximum (me, fromTime, toTime, interpolation);
+	QUERY_ONE_FOR_REAL_END (U" dB")
+}
+
+FORM (REAL_CPP_getMean, U"CPP: Get mean", U"CPP: Get mean...") {
+	praat_TimeFunction_RANGE (fromTime, toTime)
+	OK
+DO
+	QUERY_ONE_FOR_REAL (CPP)
+		const double result = CPP_getMean (me, fromTime, toTime);
+	QUERY_ONE_FOR_REAL_END (U" dB")
+}
+
+FORM (REAL_CPP_getMinimum, U"CPP: Get minimum", U"CPP: Get minimum...") {
+	praat_TimeVector_INTERPOLATED_EXTREMUM (fromTime, toTime, interpolation)
+	OK
+DO
+	QUERY_ONE_FOR_REAL (CPP)
+		const double result = Vector_getMinimum (me, fromTime, toTime, interpolation);
+	QUERY_ONE_FOR_REAL_END (U" dB")
+}
+
+FORM (REAL_CPP_getStandardDeviation, U"CPP: Get standard deviation", U"CPP: Get standard deviation...") {
+	praat_TimeFunction_RANGE (fromTime, toTime)
+	OK
+DO
+	QUERY_ONE_FOR_REAL (CPP)
+		const double result = CPP_getStandardDeviation (me, fromTime, toTime);
+	QUERY_ONE_FOR_REAL_END (U" dB")
+}
+
+FORM (REAL_CPP_getTimeOfMaximum, U"CPP: Get time of maximum", U"CPP: Get time of maximum...") {
+	praat_TimeVector_INTERPOLATED_EXTREMUM (fromTime, toTime, interpolation)
+	OK
+DO
+	QUERY_ONE_FOR_REAL (CPP)
+		const double result = Vector_getXOfMaximum (me, fromTime, toTime, interpolation);
+	QUERY_ONE_FOR_REAL_END (U" seconds")
+}
+
+FORM (REAL_CPP_getTimeOfMinimum, U"CPP: Get time of minimum", U"CPP: Get time of minimum...") {
+	praat_TimeVector_INTERPOLATED_EXTREMUM (fromTime, toTime, interpolation)
+	OK
+DO
+	QUERY_ONE_FOR_REAL (CPP)
+		const double result = Vector_getXOfMinimum (me, fromTime, toTime, interpolation);
+	QUERY_ONE_FOR_REAL_END (U" seconds")
+}
+
+FORM (REAL_CPP_getValueAtTime, U"CPP: Get value at time", U"CPP: Get value at time...") {
+	praat_TimeVector_INTERPOLATED_VALUE (time, interpolation)
+	OK
+DO
+	QUERY_ONE_FOR_REAL (CPP)
+		const double result = Vector_getValueAtX (me, time, 1, interpolation);
+	QUERY_ONE_FOR_REAL_END (U" dB")
+}
+
+FORM (REAL_CPP_getValueInFrame, U"CPP: Get value in frame", U"CPP: Get value in frame...") {
+	INTEGER (frameNumber, U"Frame number", U"10")
+	OK
+DO
+	QUERY_ONE_FOR_REAL (CPP)
+		const double result = ( frameNumber < 1 || frameNumber > my nx ? undefined : my z [1] [frameNumber] );
+	QUERY_ONE_FOR_REAL_END (U" dB")
+}
+
+FORM (MODIFY_CPP_formula, U"CPP Formula", U"CPP: Formula...") {
+	COMMENT (U"`x` is time")
+	COMMENT (U"for col := 1 to ncol do { self [col] := `formula` ; x := x + dx }")
+	FORMULA (formula, U"Formula", U"self")
+	OK
+DO
+	MODIFY_EACH_WEAK (CPP)
+		Matrix_formula (me, formula, interpreter, nullptr);
+	MODIFY_EACH_WEAK_END
+}
+
+DIRECT (CONVERT_ONE_AND_ONE_TO_ONE__CPP_Pitch_markUnvoiced) {
+	CONVERT_ONE_AND_ONE_TO_ONE (CPP, Pitch)
+		autoCPP result = CPP_and_Pitch_to_CPP_markVoicing (me, you);
+	CONVERT_ONE_AND_ONE_TO_ONE_END (my name.get(), U"_uv")
+}
 
 DIRECT (HELP__FormantPath_help) {
 	HELP (U"FormantPath")
@@ -93,19 +211,19 @@ FORM (GRAPHICS_EACH__FormantPath_drawAsGrid, U"FormantPath: Draw as grid", nullp
 	REAL (tmin, U"left Time range (s)", U"0.0")
 	REAL (tmax, U"right Time range (s)", U"0.1")
 	POSITIVE (fmax, U"Maximum frequency", U"6200.0")
-	NATURAL (fromFormant, U"left Formant range", U"1")
-	NATURAL (toFormant, U"right Formant range", U"5")
+	NATURAL1 (fromFormant, U"left Formant range", U"1")
+	NATURAL1 (toFormant, U"right Formant range", U"5")
 	BOOLEAN (showBandwidths, U"Show bandwidths", true)
 	COLOUR (odd, U"Colour of F1, F3, F5", U"red")
 	COLOUR (even, U"Colour of F2, F4", U"purple")
-	INTEGER (numberOfRows, U"Number of rows", U"0")
-	INTEGER (numberOfColumns, U"Number of columns", U"0")
+	NATURAL0 (numberOfRows, U"Number of rows", U"0")
+	NATURAL0 (numberOfColumns, U"Number of columns", U"0")
 	POSITIVE (xSpaceFraction, U"X space fraction", U"0.1")
 	POSITIVE (ySpaceFraction, U"Y space fraction", U"0.2")
 	POSITIVE (lineEvery_Hz, U"Horizontal line every (Hz)", U"1000.0")
 	REAL (xCursor, U"X cursor line at (s)", U"-0.1 (= no line)")
 	REAL (yCursor, U"Y cursor at (Hz)", U"-100.0 (= no line)")
-	NATURALVECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3 3 3")
+	NATURAL1VECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3 3 3")
 	BOOLEAN (markCandidatesWithinPath, U"Mark candidates within path", false)
 	COLOUR (markColour, U"Mark colour", U"{0.984,0.984, 0.7}")
 	BOOLEAN (showStress, U"Show stress", true)
@@ -131,11 +249,11 @@ FORM (NEW__FormantPath_downTo_Table_optimalInterval, U"FormantPath: Down to Tabl
 	POSITIVE (powerf, U"Power", U"1.25")
 	BOOLEAN (includeFrameNumber, U"Include frame number", false)
 	BOOLEAN (includeTime, U"Include time", true)
-	NATURAL (numberOfTimeDecimals, U"Number of time decimals", U"6")
+	NATURAL0 (numberOfTimeDecimals, U"Number of time decimals", U"6")
 	BOOLEAN (includeIntensity, U"Include intensity", false)
-	NATURAL (numberOfIntensityDecimals, U"Number of intensity decimals", U"3")
+	NATURAL0 (numberOfIntensityDecimals, U"Number of intensity decimals", U"3")
 	BOOLEAN (includeNumberOfFormants, U"Include number of formants", true)
-	NATURAL (numberOfFrequencyDecimals, U"Number of frequency decimals", U"3")
+	NATURAL0 (numberOfFrequencyDecimals, U"Number of frequency decimals", U"3")
 	BOOLEAN (includeBandwidths, U"Include bandwidths", true)
 	BOOLEAN (includeOptimumCeiling, U"Include optimal ceiling", true)
 	BOOLEAN (includeMinimumStress, U"Include minimum stress", false)
@@ -153,11 +271,11 @@ DO
 FORM (NEW__FormantPath_downTo_Table_stresses, U"FormantPath: Down to Table (stresses)", U"FormantPath: Down to Table (stresses)...") {
 	REAL (tmin, U"left Time range (s)", U"0.1")
 	REAL (tmax, U"right Time range (s)", U"0.2")
-	NATURALVECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3")
+	NATURAL1VECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3")
 	POSITIVE (powerf, U"Power", U"1.25")
-	NATURAL (numberOfStressDecimals, U"Number of stress decimals", U"2")
+	NATURAL0 (numberOfStressDecimals, U"Number of stress decimals", U"2")
 	BOOLEAN (includeIntervalTimes, U"Include interval times", true)
-	NATURAL (numberOfTimeDecimals, U"Number of time decimals", U"6")
+	NATURAL0 (numberOfTimeDecimals, U"Number of time decimals", U"6")
 	OK
 DO
 	CONVERT_EACH_TO_ONE (FormantPath)
@@ -181,7 +299,7 @@ DIRECT (QUERY_ONE_FOR_REAL_VECTOR__FormantPath_listCeilingFrequencies) {
 FORM (QUERY_ONE_FOR_REAL__FormantPath_getOptimalCeiling, U"FormantPath: Get optimal ceiling", U"") {
 	REAL (tmin, U"left Time range (s)", U"0.0")
 	REAL (tmax, U"right Time range (s)", U"0.0 (= all)")
-	NATURALVECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3")
+	NATURAL1VECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3")
 	POSITIVE (powerf, U"Power", U"1.25")
 	OK
 DO
@@ -193,8 +311,8 @@ DO
 FORM (QUERY_ONE_FOR_REAL__FormantPath_getStressOfCandidate, U"FormantPath: Get stress of candidate", U"") {
 	REAL (tmin, U"left Time range (s)", U"0.0")
 	REAL (tmax, U"right Time range (s)", U"0.0 (= all)")
-	NATURAL (candidate, U"Candidate number", U"5")
-	NATURALVECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3")
+	NATURAL1 (candidate, U"Candidate number", U"5")
+	NATURAL1VECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3")
 	POSITIVE (powerf, U"Power", U"1.25")
 	OK
 DO
@@ -206,7 +324,7 @@ DO
 FORM (QUERY_ONE_FOR_REAL_VECTOR__FormantPath_listStressOfCandidates, U"FormantPath: List stress of candidates", U"") {
 	REAL (tmin, U"left Time range (s)", U"0.0")
 	REAL (tmax, U"right Time range (s)", U"0.0 (= all)")
-	NATURALVECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3")
+	NATURAL1VECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3")
 	POSITIVE (powerf, U"Power", U"1.25")
 	OK
 DO
@@ -218,7 +336,7 @@ DO
 FORM (MODIFY_EACH__FormantPath_setPath, U"FormantPath: Set path", U"") {
 	REAL (tmin, U"left Time range (s)", U"0.0")
 	REAL (tmax, U"right Time range (s)", U"0.0 (= all)")
-	NATURAL (candidate, U"Candidate number", U"5")
+	NATURAL1 (candidate, U"Candidate number", U"5")
 	OK
 DO
 	MODIFY_EACH (FormantPath)
@@ -229,7 +347,7 @@ DO
 FORM (MODIFY_EACH__FormantPath_setOptimalPath, U"", U"") {
 	REAL (tmin, U"left Time range (s)", U"0.0")
 	REAL (tmax, U"right Time range (s)", U"0.0 (= all)")
-	NATURALVECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3")
+	NATURAL1VECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3")
 	POSITIVE (powerf, U"Power", U"1.25")
 	OK
 DO
@@ -240,7 +358,7 @@ DO
 
 FORM (CONVERT_EACH_TO_ONE__FormantPath_to_Matrix_stress, U"FormantPath: To Matrix (stress)", nullptr) {
 	POSITIVE (windowLength, U"Window length", U"0.025")
-	NATURALVECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3 3")
+	NATURAL1VECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3 3")
 	POSITIVE (powerf, U"Power", U"1.25")
 	OK
 DO
@@ -250,7 +368,7 @@ DO
 }
 
 FORM (CONVERT_EACH_TO_ONE__FormantPath_to_Matrix_qsums, U"FormantPath: To Matrix (qsums)", nullptr) {
-	INTEGER (numberOfTracks, U"Number of tracks", U"4")
+	NATURAL0 (numberOfTracks, U"Number of tracks", U"4")
 	OK
 DO
 	CONVERT_EACH_TO_ONE (FormantPath)
@@ -259,7 +377,7 @@ DO
 }
 
 FORM (CONVERT_EACH_TO_ONE__FormantPath_to_Matrix_transition,  U"FormantPath: To Matrix (transition)", nullptr) {
-	INTEGER (numberOfTracks, U"Number of tracks", U"4")
+	NATURAL0 (numberOfTracks, U"Number of tracks", U"4")
 	BOOLEAN (maximumCosts, U"Maximum costs", false)
 	OK
 DO
@@ -278,7 +396,7 @@ FORM (CONVERT_EACH_TO_ONE__FormantPath_to_Matrix_deltas,  U"FormantPath: To Matr
 	POSITIVE (intensityModulationStepSize, U"Intensity modulation step size (dB)", U"5.0")
 	COMMENT (U"Global stress parameters:")
 	POSITIVE (windowLength, U"Window length", U"0.035")
-	NATURALVECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3 3")
+	NATURAL1VECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3 3")
 	POSITIVE (powerf, U"Power", U"1.25")
 	OK
 DO
@@ -304,7 +422,7 @@ FORM (MODIFY_EACH__FormantPath_pathFinder,  U"FormantPath: Path finder", nullptr
 	POSITIVE (intensityModulationStepSize, U"Intensity modulation step size (dB)", U"5.0")
 	COMMENT (U"Global stress parameters:")
 	POSITIVE (windowLength, U"Window length", U"0.035")
-	NATURALVECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3 3")
+	NATURAL1VECTOR (parameters, U"Coefficients by track", WHITESPACE_SEPARATED_, U"3 3 3 3")
 	POSITIVE (powerf, U"Power", U"1.25")
 	OK
 DO
@@ -387,10 +505,10 @@ FORM (GRAPHICS_EACH__PowerCepstrum_drawTrendLine, U"PowerCepstrum: Draw trend li
 	REAL (fromAmplitude_dB, U"left Amplitude range (dB)", U"0.0")
 	REAL (toAmplitude_dB, U"right Amplitude range (dB)", U"0.0")
 	COMMENT (U"Parameters for the trend line fit")
-	REAL (fromQuefrency_trendLine, U"left Trend line quefrency range (s)", U"0.001")
-	REAL (toQuefrency_trendLine, U"right Trend line quefrency range (s)", U"0.05")
-	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Trend type", kCepstrum_trendType::DEFAULT)
-	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::DEFAULT)
+	REAL (fromQuefrency_trendLine, U"left Quefrency range (s)", U"0.001")
+	REAL (toQuefrency_trendLine, U"right Quefrency range (s)", U"0.0 (= end)")
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::LINEAR)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::ROBUST_THEIL_COMPLETE)
 	OK
 DO
 	GRAPHICS_EACH (PowerCepstrum)
@@ -515,10 +633,10 @@ DO
 }
 
 FORM (QUERY_ONE_FOR_REAL__PowerCepstrum_getTrendLineSlope, U"PowerCepstrum: Get trend line slope", U"PowerCepstrum: Get trend line slope...") {
-	REAL (fromQuefrency_trendLine, U"left Trend line quefrency range (s)", U"0.001")
-	REAL (toQuefrency_trendLine, U"right Trend line quefrency range (s)", U"0.05")
-	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Trend type", kCepstrum_trendType::DEFAULT)
-	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::DEFAULT)
+	REAL (fromQuefrency_trendLine, U"left Quefrency range (s)", U"0.001")
+	REAL (toQuefrency_trendLine, U"right Quefrency range (s)", U"0.0 (= end)")
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::LINEAR)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::ROBUST_THEIL_COMPLETE)
 	OK
 DO
 	QUERY_ONE_FOR_REAL (PowerCepstrum)
@@ -528,10 +646,10 @@ DO
 }
 
 FORM (QUERY_ONE_FOR_REAL__PowerCepstrum_getTrendLineIntercept, U"PowerCepstrum: Get trend line intercept", U"PowerCepstrum: Get trend line intercept...") {
-	REAL (fromQuefrency_trendLine, U"left Trend line quefrency range (s)", U"0.001")
-	REAL (toQuefrency_trendLine, U"right Trend line quefrency range (s)", U"0.05")
-	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Trend type", kCepstrum_trendType::DEFAULT)
-	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::DEFAULT)
+	REAL (fromQuefrency_trendLine, U"left Quefrency range (s)", U"0.001")
+	REAL (toQuefrency_trendLine, U"right Quefrency range (s)", U"0.0 (= end)")
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::LINEAR)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::ROBUST_THEIL_COMPLETE)
 	OK
 DO
 	QUERY_ONE_FOR_REAL (PowerCepstrum)
@@ -542,10 +660,10 @@ DO
 
 FORM (QUERY_ONE_FOR_REAL__PowerCepstrum_getTrendLineValue, U"PowerCepstrum: Get trend line value", U"PowerCepstrum: Get trend line value...") {
 	REAL (quefrency, U"Quefrency (s)", U"0.001")
-	REAL (fromQuefrency_trendLine, U"left Trend line quefrency range (s)", U"0.001")
-	REAL (toQuefrency_trendLine, U"right Trend line quefrency range (s)", U"0.05")
-	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Trend type", kCepstrum_trendType::DEFAULT)
-	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::DEFAULT)
+	REAL (fromQuefrency_trendLine, U"left Quefrency range (s)", U"0.001")
+	REAL (toQuefrency_trendLine, U"right Quefrency range (s)", U"0.0 (= end)")
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::LINEAR)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::ROBUST_THEIL_COMPLETE)
 	OK
 DO
 	QUERY_ONE_FOR_REAL (PowerCepstrum)
@@ -568,10 +686,10 @@ FORM (QUERY_ONE_FOR_REAL__PowerCepstrum_getPeakProminence, U"PowerCepstrum: Get 
 	REAL (toPitch, U"right Search peak in pitch range (Hz)", U"333.3")
 	CHOICE_ENUM (kVector_peakInterpolation, peakInterpolationType,
 			U"Interpolation", kVector_peakInterpolation :: PARABOLIC)
-	REAL (fromQuefrency_trendLine, U"left Trend line quefrency range (s)", U"0.001")
-	REAL (toQuefrency_trendLine, U"right Trend line quefrency range (s)", U"0.05")
-	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Trend type", kCepstrum_trendType::DEFAULT)
-	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::DEFAULT)
+	REAL (fromQuefrency_trendLine, U"left Quefrency range (s)", U"0.001")
+	REAL (toQuefrency_trendLine, U"right Quefrency range (s)", U"0.0 (= end)")
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::LINEAR)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::ROBUST_THEIL_COMPLETE)
 	OK
 DO
 	QUERY_ONE_FOR_REAL (PowerCepstrum)
@@ -582,11 +700,11 @@ DO
 }
 
 FORM (MODIFY_EACH__PowerCepstrum_subtractTrend_inplace, U"PowerCepstrum: Subtract trend (in-place)", U"PowerCepstrum: Subtract trend...") {
-	REAL (fromQuefrency_trendLine, U"left Trend line quefrency range (s)", U"0.001")
-	REAL (toQuefrency_trendLine, U"right Trend line quefrency range (s)", U"0.05")
+	REAL (fromQuefrency_trendLine, U"left Quefrency range (s)", U"0.001")
+	REAL (toQuefrency_trendLine, U"right Quefrency range (s)", U"0.0 (= end)")
 	
-	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Trend type", kCepstrum_trendType::DEFAULT)
-	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::DEFAULT)
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::LINEAR)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::ROBUST_THEIL_COMPLETE)
 	OK
 DO
 	MODIFY_EACH (PowerCepstrum)
@@ -615,10 +733,10 @@ DO
 }
 
 FORM (CONVERT_EACH_TO_ONE__PowerCepstrum_subtractTrend, U"PowerCepstrum: Subtract trend", U"PowerCepstrum: Subtract trend...") {
-	REAL (fromQuefrency_trendLine, U"left Trend line quefrency range (s)", U"0.001")
-	REAL (toQuefrency_trendLine, U"right Trend line quefrency range (s)", U"0.05")
-	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Trend type", kCepstrum_trendType::DEFAULT)
-	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::DEFAULT)
+	REAL (fromQuefrency_trendLine, U"left Quefrency range (s)", U"0.001")
+	REAL (toQuefrency_trendLine, U"right Quefrency range (s)", U"0.0 (= end)")
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::LINEAR)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::ROBUST_THEIL_COMPLETE)
 	OK
 DO
 	CONVERT_EACH_TO_ONE (PowerCepstrum)
@@ -716,10 +834,10 @@ DIRECT (QUERY_ONE_FOR_REAL__PowerCepstrogram_getQuefrencyStep) {
 }
 
 FORM (CONVERT_EACH_TO_ONE__PowerCepstrogram_subtractTrend, U"PowerCepstrogram: Subtract trend", nullptr) {
-	REAL (fromQuefrency_trendLine, U"left Trend line quefrency range (s)", U"0.001")
-	REAL (toQuefrency_trendLine, U"right Trend line quefrency range (s)", U"0.05")
-	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Trend type", kCepstrum_trendType::DEFAULT)
-	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::DEFAULT)
+	REAL (fromQuefrency_trendLine, U"left Quefrency range (s)", U"0.001")
+	REAL (toQuefrency_trendLine, U"right Quefrency range (s)", U"0.0 (= end)")
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::LINEAR)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::ROBUST_THEIL_COMPLETE)
 	OK
 DO
 	CONVERT_EACH_TO_ONE (PowerCepstrogram)
@@ -728,10 +846,10 @@ DO
 }
 
 FORM (MODIFY_EACH__PowerCepstrogram_subtractTrend_inplace, U"PowerCepstrogram: Subtract trend (in-place)", nullptr) {
-	REAL (fromQuefrency_trendLine, U"left Trend line quefrency range (s)", U"0.001")
-	REAL (toQuefrency_trendLine, U"right Trend line quefrency range (s)", U"0.05")
-	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Trend type", kCepstrum_trendType::DEFAULT)
-	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::DEFAULT)
+	REAL (fromQuefrency_trendLine, U"left Quefrency range (s)", U"0.001")
+	REAL (toQuefrency_trendLine, U"right Quefrency range (s)", U"0.0 (= end)")
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::LINEAR)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::ROBUST_THEIL_COMPLETE)
 	OK
 DO
 	MODIFY_EACH (PowerCepstrogram)
@@ -760,17 +878,18 @@ FORM (QUERY_ONE_FOR_REAL__PowerCepstrogram_getCPPS, U"PowerCepstrogram: Get CPPS
 	BOOLEAN (subtractTrendBeforeSmoothing, U"Subtract trend before smoothing", true)
 	REAL (smoothingWindowDuration, U"Time averaging window (s)", U"0.02")
 	REAL (quefrencySmoothingWindowDuration, U"Quefrency averaging window (s)", U"0.0005")
-	COMMENT (U"Peak search:")
-	REAL (fromPitch, U"left Peak search pitch range (Hz)", U"60.0")
-	REAL (toPitch, U"right Peak search pitch range (Hz)", U"330.0")
+	COMMENT (U"Peak search in PowerCepstrum:")
+	REAL (fromPitch, U"left Pitch range (Hz)", U"60.0")
+	REAL (toPitch, U"right Pitch range (Hz)", U"330.0")
 	POSITIVE (tolerance, U"Tolerance (0-1)", U"0.05")
 	CHOICE_ENUM (kVector_peakInterpolation, peakInterpolationType,
 			U"Interpolation", kVector_peakInterpolation :: PARABOLIC)
-	COMMENT (U"Trend line:")
-	REAL (fromQuefrency_trendLine, U"left Trend line quefrency range (s)", U"0.001")
-	REAL (toQuefrency_trendLine, U"right Trend line quefrency range (s)", U"0.05")
-	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Trend type", kCepstrum_trendType::DEFAULT)
-	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::DEFAULT)
+	COMMENT (U"Trend line fitting in PowerCepstrum:")
+	COMMENT (U"")
+	REAL (fromQuefrency_trendLine, U"left Quefrency range (s)", U"0.001")
+	REAL (toQuefrency_trendLine, U"right Quefrency range (s)", U"0.0 (= end)")
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::LINEAR)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::ROBUST_THEIL_COMPLETE)
 	OK
 DO
 	QUERY_ONE_FOR_REAL (PowerCepstrogram)
@@ -779,6 +898,29 @@ DO
 			peakInterpolationType, fromQuefrency_trendLine, toQuefrency_trendLine, lineType, fitMethod
 		);
 	QUERY_ONE_FOR_REAL_END (U" dB");
+}
+
+FORM (CONVERT_EACH_TO_ONE__PowerCepstrogram_to_CPP, U"PowerCepstrogram: To CPP", nullptr) {
+	COMMENT (U"Smoothing of the Cepstrogram:")
+	BOOLEAN (subtractTrendBeforeSmoothing, U"Subtract trend before smoothing", true)
+	REAL (smoothingWindowDuration, U"Time averaging window (s)", U"0.02")
+	REAL (quefrencySmoothingWindowDuration, U"Quefrency averaging window (s)", U"0.0005")
+	COMMENT (U"Peak search in PowerCepstrum:")
+	REAL (pitchFloor, U"left Peak search pitch range (Hz)", U"60.0")
+	REAL (pitchCeiling, U"right Peak search pitch range (Hz)", U"330.0")
+	CHOICE_ENUM (kVector_peakInterpolation, peakInterpolationType,
+			U"Interpolation", kVector_peakInterpolation :: PARABOLIC)
+	COMMENT (U"Trend line fitting in PowerCepstrum:")
+	REAL (quefrencyFloor, U"left Quefrency range (s)", U"0.001")
+	REAL (quefrencyCeiling, U"right Quefrency range (s)", U"0.0 (= end)")
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::LINEAR)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::ROBUST_THEIL_COMPLETE)
+	OK
+DO
+	CONVERT_EACH_TO_ONE (PowerCepstrogram)
+		autoCPP result = PowerCepstrogram_to_CPP (me, pitchFloor, pitchCeiling,
+			peakInterpolationType, quefrencyFloor, quefrencyCeiling, lineType, fitMethod);
+	CONVERT_EACH_TO_ONE_END (my name.get())
 }
 
 FORM (MODIFY__EACH_WEAK__PowerCepstrogram_formula, U"PowerCepstrogram: Formula", nullptr) {
@@ -815,10 +957,10 @@ FORM (LIST__PowerCepstrogram_listCPP, U"PowerCepstrogram: List cepstral peak pro
 	POSITIVE (tolerance, U"Tolerance (0-1)", U"0.05")
 	CHOICE_ENUM (kVector_peakInterpolation, peakInterpolationType,
 			U"Interpolation", kVector_peakInterpolation :: PARABOLIC)
-	REAL (fromQuefrency_trendLine, U"left Trend line quefrency range (s)", U"0.001")
-	REAL (toQuefrency_trendLine, U"right Trend line quefrency range (s)", U"0.05")
-	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Trend type", kCepstrum_trendType::DEFAULT)
-	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::DEFAULT)
+	REAL (fromQuefrency_trendLine, U"left Quefrency range (s)", U"0.001")
+	REAL (toQuefrency_trendLine, U"right Quefrency range (s)", U"0.0 (= end)")
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::LINEAR)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::ROBUST_THEIL_COMPLETE)
 	OK
 DO
 	INFO_ONE (PowerCepstrogram)
@@ -841,10 +983,10 @@ FORM (NEW__PowerCepstrogram_to_Table_CPP, U"PowerCepstrogram: To Table (cepstral
 	POSITIVE (tolerance, U"Tolerance (0-1)", U"0.05")
 	CHOICE_ENUM (kVector_peakInterpolation, peakInterpolationType,
 			U"Interpolation", kVector_peakInterpolation :: PARABOLIC)
-	REAL (fromQuefrency_trendLine, U"left Trend line quefrency range (s)", U"0.001")
-	REAL (toQuefrency_trendLine, U"right Trend line quefrency range (s)", U"0.05")
-	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Trend type", kCepstrum_trendType::DEFAULT)
-	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::DEFAULT)
+	REAL (fromQuefrency_trendLine, U"left Quefrency range (s)", U"0.001")
+	REAL (toQuefrency_trendLine, U"right Quefrency range (s)", U"0.0 (= end)")
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::LINEAR)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::ROBUST_THEIL_COMPLETE)
 	OK
 DO
 	CONVERT_EACH_TO_ONE (PowerCepstrogram)
@@ -861,10 +1003,10 @@ FORM (NEW__PowerCepstrogram_to_Table_CPPvalues, U"PowerCepstrogram: To Table (CP
 	POSITIVE (tolerance, U"Tolerance (0-1)", U"0.05")
 	CHOICE_ENUM (kVector_peakInterpolation, peakInterpolationType,
 			U"Interpolation", kVector_peakInterpolation :: PARABOLIC)
-	REAL (fromQuefrency_trendLine, U"left Trend line quefrency range (s)", U"0.001")
-	REAL (toQuefrency_trendLine, U"right Trend line quefrency range (s)", U"0.05")
-	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Trend type", kCepstrum_trendType::DEFAULT)
-	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::DEFAULT)
+	REAL (fromQuefrency_trendLine, U"left Quefrency range (s)", U"0.001")
+	REAL (toQuefrency_trendLine, U"right Quefrency range (s)", U"0.0 (= end)")
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::LINEAR)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::ROBUST_THEIL_COMPLETE)
 	OK
 DO
 	CONVERT_EACH_TO_ONE (PowerCepstrogram)
@@ -888,6 +1030,28 @@ DIRECT (CONVERT_EACH_TO_ONE__PowerCepstrogram_to_Matrix) {
 	CONVERT_EACH_TO_ONE (PowerCepstrogram)
 		autoMatrix result = PowerCepstrogram_to_Matrix (me);
 	CONVERT_EACH_TO_ONE_END (my name.get())
+}
+
+FORM (NEW__PowerCepstrogram_to_Table_peakProminence, U"PowerCepstrogram: To Table (peak prominence)", U"PowerCepstrogram: To Table (peak prominence)...") {
+	/*
+		Same fields, order as 6.0.48 (praat_LPC_init.cpp:483-499 there).
+	*/
+	REAL (fromPitch, U"left Peak search pitch range (Hz)", U"60.0")
+	REAL (toPitch, U"right Peak search pitch range (Hz)", U"330.0")
+	POSITIVE (tolerance, U"Tolerance (0-1)", U"0.05")
+	CHOICE_ENUM (kVector_peakInterpolation, peakInterpolationType,
+			U"Interpolation", kVector_peakInterpolation :: PARABOLIC)
+	REAL (fromQuefrency_trendLine, U"left Tilt line quefrency range (s)", U"0.001")
+	REAL (toQuefrency_trendLine, U"right Tilt line quefrency range (s)", U"0.0 (= end)")
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::LINEAR)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::ROBUST_THEIL_COMPLETE)
+	OK
+DO
+	CONVERT_EACH_TO_ONE (PowerCepstrogram)
+		autoTable result = PowerCepstrogram_to_Table_peakProminence (me, fromPitch, toPitch, tolerance,
+			peakInterpolationType, fromQuefrency_trendLine, toQuefrency_trendLine, lineType, fitMethod
+		);
+	CONVERT_EACH_TO_ONE_END (my name.get(), U"_cpp");
 }
 
 /********************** Cepstrumc  ****************************************/
@@ -1221,6 +1385,34 @@ DIRECT (CONVERT_EACH_TO_ONE__LPC_downto_Matrix_area) {
 
 /********************** Sound *******************************************/
 
+FORM (CONVERT_EACH_TO_ONE__Sound_to_CPP, U"Sound: To CPP", U"Sound: To CPP...") {
+	HEADING (U"Analysis parameters to get the PowerCepstrogram:")
+	POSITIVE (pitchFloor, U"left Pitch range (Hz)", U"60.0")
+	POSITIVE (pitchCeiling, U"right Pitch range (Hz)", U"330.0")
+	POSITIVE (maximumFrequency, U"Maximum frequency (Hz)", U"5000.0")
+	POSITIVE (timeStep, U"Time step (s)", U"0.002")
+	POSITIVE (preEmphasisFrequency, U"Pre-emphasis from (Hz)", U"50.0")
+	HEADING (U"Smoothing parameters for the PowerCepstrogram:")
+	BOOLEAN (subtractTrendBeforeSmoothing, U"Subtract trend before smoothing", U"yes")
+	REAL (timeAveragingWindow, U"Time window (s)", U"0.02")
+	REAL (quefrencyAveragingWindow, U"Quefrency window (s)", U"0.0005")
+	HEADING (U"Peak search in each PowerCepstrum:")
+	CHOICE_ENUM (kVector_peakInterpolation, peakInterpolationType,
+			U"Interpolation", kVector_peakInterpolation :: PARABOLIC)
+	HEADING (U"Trend line parameters in each PowerCepstrum:")
+	REAL (qstartFit, U"left Quefrency range (s)", U"0.001")
+	REAL (qendFit, U"right Quefrency range (s)", U"0.05")
+	OPTIONMENU_ENUM (kCepstrum_trendType, lineType, U"Line type", kCepstrum_trendType::DEFAULT)
+	OPTIONMENU_ENUM (kCepstrum_trendFit, fitMethod, U"Fit method", kCepstrum_trendFit::DEFAULT)
+	OK
+DO
+	CONVERT_EACH_TO_ONE (Sound)
+		autoCPP result = Sound_to_CPP (me, pitchFloor, pitchCeiling, timeStep, maximumFrequency, 
+			preEmphasisFrequency, subtractTrendBeforeSmoothing, timeAveragingWindow, quefrencyAveragingWindow,
+			peakInterpolationType, qstartFit, qendFit, lineType, fitMethod
+		);
+	CONVERT_EACH_TO_ONE_END (my name.get())
+}
 FORM (CONVERT_EACH_TO_ONE__Sound_to_PowerCepstrogram, U"Sound: To PowerCepstrogram", U"Sound: To PowerCepstrogram...") {
 	POSITIVE (pitchFloor, U"Pitch floor (Hz)", U"60.0")
 	POSITIVE (timeStep, U"Time step (s)", U"0.002")
@@ -1232,6 +1424,7 @@ DO
 		autoPowerCepstrogram result = Sound_to_PowerCepstrogram (me, pitchFloor, timeStep, maximumFrequency, preEmphasisFrequency);
 	CONVERT_EACH_TO_ONE_END (my name.get())
 }
+
 
 FORM (CONVERT_EACH_TO_ONE__Sound_to_PowerCepstrogram_hillenbrand, U"Sound: To PowerCepstrogram (hillenbrand)", U"Sound: To PowerCepstrogram...") {
 	POSITIVE (pitchFloor, U"Pitch floor (Hz)", U"60.0")
@@ -1604,12 +1797,52 @@ void praat_uvafon_LPC_init () {
 	
 	Data_recognizeFileType (HTKParameterFileRecognizer);
 	
-	Thing_recognizeClassesByName (classCepstrumc, classPowerCepstrum, classCepstrogram, classFormantPath, classFormantPathEditor, classPowerCepstrogram, classLPC, classLFCC, classLineSpectralFrequencies, classMFCC, classVocalTractTier);
+	Thing_recognizeClassesByName (
+		classCepstrumc, classPowerCepstrum, classCepstrogram, classCPP, classFormantPath, classFormantPathEditor,
+		classPowerCepstrogram, classLPC, classLFCC, classLineSpectralFrequencies,classMFCC, classVocalTractTier
+	);
 	
 	structFormantPathArea  :: f_preferences ();
 	structFormantPathEditor  :: f_preferences ();
 
+	praat_addAction1 (classCPP, 0, U"CPP help", nullptr, 0,
+			HELP__CPP_help);
+	praat_addAction1 (classCPP, 0, U"Draw...", nullptr, 0, 
+			GRAPHICS_EACH__CPP_draw);
+	praat_addAction1 (classCPP, 1, U"Query -", nullptr, 0, nullptr);
+		praat_TimeFrameSampled_query_init (classCPP);
+		praat_addAction1 (classCPP, 1, U"-- get content --",
+				nullptr, 1, nullptr);
+		praat_addAction1 (classCPP, 1, U"Get value at time...",
+				nullptr, 1, REAL_CPP_getValueAtTime);
+		praat_addAction1 (classCPP, 1, U"Get value in frame...",
+				nullptr, 1, REAL_CPP_getValueInFrame);
+		praat_addAction1 (classCPP, 1, U"-- get extreme --",
+				nullptr, 1, nullptr);
+		praat_addAction1 (classCPP, 1, U"Get minimum...",
+				nullptr, 1, REAL_CPP_getMinimum);
+		praat_addAction1 (classCPP, 1, U"Get time of minimum...",
+				nullptr, 1, REAL_CPP_getTimeOfMinimum);
+		praat_addAction1 (classCPP, 1, U"Get maximum...",
+				nullptr, 1, REAL_CPP_getMaximum);
+		praat_addAction1 (classCPP, 1, U"Get time of maximum...",
+				nullptr, 1, REAL_CPP_getTimeOfMaximum);
+		praat_addAction1 (classCPP, 1, U"-- get statistics --",
+				nullptr, 1, nullptr);
+		praat_addAction1 (classCPP, 1, U"Get mean...",
+				nullptr, 1, REAL_CPP_getMean);
+		praat_addAction1 (classCPP, 1, U"Get standard deviation...",
+				nullptr, 1, REAL_CPP_getStandardDeviation);	
+		
+		
+	praat_addAction1 (classCPP, 0, U"Modify", nullptr, 0, nullptr);
+		praat_TimeFunction_modify_init (classCPP);
+		praat_addAction1 (classCPP, 0, U"Formula...",
+			nullptr, 0, MODIFY_CPP_formula);
 
+	praat_addAction2 (classCPP, 1, classPitch, 1, U"Mark unvoiced CPP frames", nullptr, 0, 
+			CONVERT_ONE_AND_ONE_TO_ONE__CPP_Pitch_markUnvoiced);
+		
 	praat_addAction1 (classCepstrumc, 0, U"Analyse", nullptr, 0, nullptr);
 	praat_addAction1 (classCepstrumc, 0, U"To LPC", nullptr, 0,
 			CONVERT_EACH_TO_ONE__Cepstrumc_to_LPC);
@@ -1762,8 +1995,11 @@ void praat_uvafon_LPC_init () {
 	
 	praat_addAction1 (classPowerCepstrum, 0, U"PowerCepstrum help", nullptr, 0, 
 			HELP__PowerCepstrum_help);
+	
 	praat_addAction1 (classPowerCepstrum, 0, U"Draw...", nullptr, 0, 
 			GRAPHICS_EACH__PowerCepstrum_draw);
+	praat_addMenuCommand (U"Objects", U"Settings", U"CPP compatibility settings...", U"Sound playing settings...", GuiMenu_HIDDEN,
+			PREFS__PowerCepstrum_CPPcompatibilitySettings);
 	praat_addAction1 (classPowerCepstrum, 0, U"Draw trend line... || Draw tilt line...",
 			nullptr, 0, GRAPHICS_EACH__PowerCepstrum_drawTrendLine);   // alternative GuiMenu_DEPRECATED_2019
 	praat_addAction1 (classCepstrum, 0, U"Draw (linear)...", nullptr, GuiMenu_HIDDEN,
@@ -1835,8 +2071,12 @@ void praat_uvafon_LPC_init () {
 				nullptr, 1, NEW__PowerCepstrogram_to_Table_CPP);
 		praat_addAction1 (classPowerCepstrogram, 0, U"To Table (CPP values)...",
 				nullptr, 1, NEW__PowerCepstrogram_to_Table_CPPvalues);
-	praat_addAction1 (classPowerCepstrogram, 0, U"To Table (hillenbrand)...", nullptr, GuiMenu_DEPTH_1 | GuiMenu_HIDDEN,
+	praat_addAction1 (classPowerCepstrogram, 0, U"To Table (hillenbrand)...", nullptr, 
+			GuiMenu_DEPTH_1 | GuiMenu_HIDDEN,
 			CONVERT_EACH_TO_ONE__PowerCepstrogram_to_Table_hillenbrand);
+	praat_addAction1 (classPowerCepstrogram, 0, U"To Table (peak prominence)...", nullptr, 
+			GuiMenu_DEPTH_1 | GuiMenu_HIDDEN,
+			NEW__PowerCepstrogram_to_Table_peakProminence);   // 6.0.48
 	praat_addAction1 (classPowerCepstrogram, 1, U"Query -", nullptr, 0, nullptr);
 		praat_TimeFrameSampled_query_init (classPowerCepstrogram);
 		praat_addAction1 (classPowerCepstrogram, 1, U"Query quefrency domain", nullptr, 1, nullptr);
@@ -1867,13 +2107,19 @@ void praat_uvafon_LPC_init () {
 			CONVERT_EACH_TO_ONE__PowerCepstrogram_smooth);
 	praat_addAction1 (classPowerCepstrogram, 0, U"Subtract trend... || Subtract tilt...",
 			nullptr, 0, CONVERT_EACH_TO_ONE__PowerCepstrogram_subtractTrend);   // alternative GuiMenu_DEPRECATED_2019
-	praat_addAction1 (classPowerCepstrogram, 0, U"To Matrix", nullptr, 0,
+	praat_addAction1 (classPowerCepstrogram, 0, U"To CPP...", nullptr, 0,
+			CONVERT_EACH_TO_ONE__PowerCepstrogram_to_CPP);
+praat_addAction1 (classPowerCepstrogram, 0, U"To Matrix", nullptr, 0,
 			CONVERT_EACH_TO_ONE__PowerCepstrogram_to_Matrix);
 
 	praat_addAction1 (classSound, 0, U"To PowerCepstrogram...", U"To Harmonicity (gne)...", 1, 
 			CONVERT_EACH_TO_ONE__Sound_to_PowerCepstrogram);
-	praat_addAction1 (classSound, 0, U"To PowerCepstrogram (hillenbrand)...", U"To Harmonicity (gne)...", GuiMenu_DEPTH_1 | GuiMenu_HIDDEN,
-			CONVERT_EACH_TO_ONE__Sound_to_PowerCepstrogram_hillenbrand);
+	praat_addAction1 (classSound, 0, U"To CPP...", U"To Harmonicity (gne)...", 1, 
+			CONVERT_EACH_TO_ONE__Sound_to_CPP);
+	
+	praat_addAction1 (classSound, 0, U"To PowerCepstrogram (hillenbrand)...", U"To Harmonicity (gne)...", 
+			GuiMenu_DEPTH_1 | GuiMenu_HIDDEN, CONVERT_EACH_TO_ONE__Sound_to_PowerCepstrogram_hillenbrand);
+	
 	praat_addAction1 (classSound, 0, U"To Formant (robust)...", U"To Formant (sl)...", 2,
 			CONVERT_EACH_TO_ONE__Sound_to_Formant_robust);
 	praat_addAction1 (classSound, 0, U"To FormantPath...", U"To Formant (robust)...", 2, 

@@ -116,7 +116,7 @@ enum { NO_SYMBOL_,
 		ERB_, HERTZ_TO_ERB_, ERB_TO_HERTZ_,
 		SUM_, MEAN_, STDEV_, CENTER_, RANDOM_IMAX_,
 		EVALUATE_, EVALUATE_NOCHECK_, EVALUATE_STR_, EVALUATE_NOCHECK_STR_,
-		STRING_STR_, VERTICAL_STR_, NUMBERS_VEC_, SLEEP_, UNICODE_, UNICODE_STR_,
+		STRING_STR_, HORIZONTAL_STR_, VERTICAL_STR_, NUMBERS_VEC_, SLEEP_, UNICODE_, UNICODE_STR_,
 	#define HIGH_FUNCTION_1  UNICODE_STR_
 
 	/* Functions of 2 variables; if you add, update the #defines. */
@@ -184,7 +184,7 @@ enum { NO_SYMBOL_,
 		RANDOM_GAMMA_VEC_, RANDOM_GAMMA_MAT_,
 		SOLVE_SPARSE_VEC_, SOLVE_NONNEGATIVE_VEC_,
 		PEAKS_MAT_,
-		SIZE_, NUMBER_OF_ROWS_, NUMBER_OF_COLUMNS_, COMBINE_VEC_, PART_VEC_, PART_MAT_, EDITOR_,
+		SIZE_, NUMBER_OF_ROWS_, NUMBER_OF_COLUMNS_, COMBINE_VEC_, BLAKE3_VEC_, PART_VEC_, PART_MAT_, EDITOR_,
 		RANDOM__INITIALIZE_WITH_SEED_UNSAFELY_BUT_PREDICTABLY_, RANDOM__INITIALIZE_SAFELY_AND_UNPREDICTABLY_,
 		HASH_, HEX_STR_, UNHEX_STR_,
 		EMPTY_STRVEC_, READ_LINES_FROM_FILE_STRVEC_,
@@ -201,7 +201,9 @@ enum { NO_SYMBOL_,
 			CREATE_FOLDER_, CREATE_DIRECTORY_, SET_WORKING_DIRECTORY_, VARIABLE_EXISTS_,
 			READ_FILE_, READ_FILE_STR_, READ_FILE_VEC_, READ_FILE_MAT_,
 			UNICODE_TO_BACKSLASH_TRIGRAPHS_STR_, BACKSLASH_TRIGRAPHS_TO_UNICODE_STR_, ENVIRONMENT_STR_,
-		#define HIGH_FUNCTION_STR1  ENVIRONMENT_STR_
+			BIG_INTEGER_STR_, HALF_STR_, GRAPHICAL_HALF_STR_, SINGLE_STR_, GRAPHICAL_SINGLE_STR_, DOUBLE_STR_, GRAPHICAL_DOUBLE_STR_,
+			NATURAL_LOGARITHM_STR_, GRAPHICAL_NATURAL_LOGARITHM_STR_,
+		#define HIGH_FUNCTION_STR1  GRAPHICAL_NATURAL_LOGARITHM_STR_
 		#define LOW_FUNCTION_STR0  DATE_STR_
 			DATE_STR_, DATE_UTC_STR_, DATE_ISO_STR_, DATE_UTC_ISO_STR_, DATE_VEC_, DATE_UTC_VEC_, INFO_STR_,   // TODO: two of those aren't really string functions
 		#define HIGH_FUNCTION_STR0  INFO_STR_
@@ -210,11 +212,11 @@ enum { NO_SYMBOL_,
 			STARTS_WITH_, STARTS_WITH_CASE_INSENSITIVE_, ENDS_WITH_, ENDS_WITH_CASE_INSENSITIVE_,
 			INDEX_REGEX_, RINDEX_REGEX_, EXTRACT_NUMBER_,
 			MOVE_AND_OR_RENAME_FILE_,
-		#define HIGH_FUNCTION_STR2  MOVE_AND_OR_RENAME_FILE_
+			FIXED_STR_, PERCENT_STR_, GRAPHICAL_PERCENT_STR_, HEXADECIMAL_STR_,
+		#define HIGH_FUNCTION_STR2  HEXADECIMAL_STR_
 		EXTRACT_WORD_STR_, EXTRACT_LINE_STR_,
 		REPLACE_STR_, REPLACE_REGEX_STR_,
-		FIXED_STR_, PERCENT_STR_, HEXADECIMAL_STR_,
-	#define HIGH_STRING_FUNCTION  HEXADECIMAL_STR_
+	#define HIGH_STRING_FUNCTION  REPLACE_REGEX_STR_
 
 	/* Range functions. */
 	#define LOW_RANGE_FUNCTION  SUM_OVER_
@@ -260,7 +262,7 @@ enum { NO_SYMBOL_,
 /* The names that start with an underscore (_) do not occur in the formula text: */
 /* they are used in error messages and in debugging (see Formula_print). */
 
-static const conststring32 Formula_instructionNames [1 + highestSymbol] = { U"",
+static const conststring32 Formula_instructionNames [] = { U"",
 	#define NAME_WITH_TENSORS(name)  \
 		U"" #name, U"" #name "#", U"" #name "##",
 
@@ -296,7 +298,7 @@ static const conststring32 Formula_instructionNames [1 + highestSymbol] = { U"",
 	U"erb", U"hertzToErb", U"erbToHertz",
 	U"sum", U"mean", U"stdev", U"center", U"randomImax",
 	U"evaluate", U"evaluate_nocheck", U"evaluate$", U"evaluate_nocheck$",
-	U"string$", U"vertical$", U"numbers#", U"sleep", U"unicode", U"unicode$",
+	U"string$", U"horizontal$", U"vertical$", U"numbers#", U"sleep", U"unicode", U"unicode$",
 	U"arctan2", U"randomUniform", U"randomInteger", U"randomGauss", U"randomBinomial",
 	U"randomGamma",
 	U"chiSquareP", U"chiSquareQ", U"incompleteGammaP", U"invChiSquareQ", U"studentP", U"studentQ", U"invStudentQ",
@@ -346,7 +348,7 @@ static const conststring32 Formula_instructionNames [1 + highestSymbol] = { U"",
 	U"randomGauss#", U"randomGauss##",
 	U"randomGamma#", U"randomGamma##", U"solveSparse#", U"solveNonnegative#",
 	U"peaks##",
-	U"size", U"numberOfRows", U"numberOfColumns", U"combine#", U"part#", U"part##", U"editor",
+	U"size", U"numberOfRows", U"numberOfColumns", U"combine#", U"blake3#", U"part#", U"part##", U"editor",
 	U"random_initializeWithSeedUnsafelyButPredictably", U"random_initializeSafelyAndUnpredictably",
 	U"hash", U"hex$", U"unhex$",
 	U"empty$#", U"readLinesFromFile$#",
@@ -360,6 +362,8 @@ static const conststring32 Formula_instructionNames [1 + highestSymbol] = { U"",
 		U"createFolder", U"createDirectory", U"setWorkingDirectory", U"variableExists",
 		U"readFile", U"readFile$", U"readFile#", U"readFile##",
 		U"unicodeToBackslashTrigraphs$", U"backslashTrigraphsToUnicode$", U"environment$",
+		U"bigInteger$", U"half$", U"graphicalHalf$", U"single$", U"graphicalSingle$", U"double$", U"graphicalDouble$",
+		U"naturalLogarithm$", U"graphicalNaturalLogarithm$",
 	// HIGH_FUNCTION_STR1
 	U"date$", U"date_utc$", U"date_iso$", U"date_utc_iso$", U"date#", U"date_utc#", U"info$",
 	// LOW_FUNCTION_STR2
@@ -367,10 +371,10 @@ static const conststring32 Formula_instructionNames [1 + highestSymbol] = { U"",
 		U"startsWith", U"startsWith_caseInsensitive", U"endsWith", U"endsWith_caseInsensitive",
 		U"index_regex", U"rindex_regex", U"extractNumber",
 		U"moveAndOrRenameFile",
+		U"fixed$", U"percent$", U"graphicalPercent$", U"hexadecimal$",
 	// HIGH_FUNCTION_STR2
 	U"extractWord$", U"extractLine$",
 	U"replace$", U"replace_regex$",
-	U"fixed$", U"percent$", U"hexadecimal$",
 	U"sumOver",
 	U".",
 	U"_true", U"_false",
@@ -395,6 +399,7 @@ static const conststring32 Formula_instructionNames [1 + highestSymbol] = { U"",
 	U"a variable name", U"an indexed numeric variable", U"an indexed string variable",
 	U"the end of the formula"
 };
+static_assert (sizeof (Formula_instructionNames) == (1 + END_) * sizeof (conststring32));
 
 #define newlabel (-- ilabel)
 #define newread (lexan [++ ilexan]. symbol)
@@ -1687,13 +1692,6 @@ static void parsePowerFactor () {
 			fit (OPENING_PARENTHESIS_);
 			fit (CLOSING_PARENTHESIS_);
 		} else if (symbol == EXTRACT_WORD_STR_ || symbol == EXTRACT_LINE_STR_) {
-			const bool isParenthesis = fitArguments ();
-			parseExpression ();
-			fit (COMMA_);
-			parseExpression ();
-			if (isParenthesis)
-				fit (CLOSING_PARENTHESIS_);
-		} else if (symbol == FIXED_STR_ || symbol == PERCENT_STR_ || symbol == HEXADECIMAL_STR_) {
 			const bool isParenthesis = fitArguments ();
 			parseExpression ();
 			fit (COMMA_);
@@ -4286,7 +4284,8 @@ static void do_writeFile () {
 	shared_do_writeFile (& text, numberOfArguments);
 	structMelderFile file { };
 	Melder_relativePathToFile (fileName->getString(), & file);
-	MelderFile_writeText (& file, text.string, Melder_getOutputEncoding ());
+	Melder_checkTrust (theInterpreter, U"save some text to the file\n", & file);
+	MelderFile_writeText_e (& file, text.string, Melder_getOutputEncoding ());
 	pushNumber (1);
 }
 static void do_writeFileLine () {
@@ -4304,7 +4303,8 @@ static void do_writeFileLine () {
 	MelderString_appendCharacter (& text, U'\n');
 	structMelderFile file { };
 	Melder_relativePathToFile (fileName->getString(), & file);
-	MelderFile_writeText (& file, text.string, Melder_getOutputEncoding ());
+	Melder_checkTrust (theInterpreter, U"save a line of text to the file\n", & file);
+	MelderFile_writeText_e (& file, text.string, Melder_getOutputEncoding ());
 	pushNumber (1);
 }
 static void do_appendFile () {
@@ -4321,7 +4321,8 @@ static void do_appendFile () {
 	shared_do_writeFile (& text, numberOfArguments);
 	structMelderFile file { };
 	Melder_relativePathToFile (elFileName->getString(), & file);
-	MelderFile_appendText (& file, text.string);
+	Melder_checkTrust (theInterpreter, U"append some text to the file\n", & file);
+	MelderFile_appendText_e (& file, text.string);
 	pushNumber (1);
 }
 static void do_appendFileLine () {
@@ -4339,7 +4340,8 @@ static void do_appendFileLine () {
 	MelderString_appendCharacter (& text, '\n');
 	structMelderFile file { };
 	Melder_relativePathToFile (fileName->getString(), & file);
-	MelderFile_appendText (& file, text.string);
+	Melder_checkTrust (theInterpreter, U"append a line of text to the file\n", & file);
+	MelderFile_appendText_e (& file, text.string);
 	pushNumber (1);
 }
 static void do_pauseScript () {
@@ -4432,6 +4434,7 @@ static void do_runScript () {
 	try {
 		const Editor optionalNewInterpreterOwningWindow = theInterpreter -> optionalDynamicEnvironmentEditor();
 		Melder_assert (theInterpreter -> owningInterpreterStack);
+		Melder_assert (theInterpreter -> owningInterpreterStack -> current_a() == theInterpreter);   // the parent interpreter
 		praat_runScript (theInterpreter -> owningInterpreterStack, fileName->getString(), numberOfArguments - 1, & theStack [stackPointer + 1], optionalNewInterpreterOwningWindow);
 		theLevel -= 1;
 	} catch (MelderError) {
@@ -4456,7 +4459,7 @@ static void do_runScriptWithForm () {
 		Melder_throw (U"Cannot call runScriptWithForm() more than ", MAXIMUM_NUMBER_OF_LEVELS, U" levels deep.");
 	}
 	try {
-		praat_runScriptWithForm (fileName->getString());
+		praat_runScriptWithForm (fileName->getString(), false);   // TODO: inherit trust
 		theLevel -= 1;
 	} catch (MelderError) {
 		theLevel -= 1;
@@ -4505,6 +4508,7 @@ static void do_runSystem () {
 		else if (arg->which == Stackel_STRING)
 			MelderString_append (& text, arg->getString());
 	}
+	Melder_checkTrust (theInterpreter, U"run the system command:\n“", text.string, U"”");
 	try {
 		Melder_runSystem (text.string);
 	} catch (MelderError) {
@@ -4528,6 +4532,7 @@ static void do_runSystem_STR () {
 		else if (arg->which == Stackel_STRING)
 			MelderString_append (& text, arg->getString());
 	}
+	Melder_checkTrust (theInterpreter, U"run the system command:\n“", text.string, U"”");
 	autostring32 result;
 	try {
 		result = runSystem_STR (text.string);
@@ -4552,6 +4557,7 @@ static void do_runSystem_nocheck () {
 		else if (arg->which == Stackel_STRING)
 			MelderString_append (& text, arg->getString());
 	}
+	Melder_checkTrust (theInterpreter, U"run the system command:\n“", text.string, U"”");
 	try {
 		Melder_runSystem (text.string);
 	} catch (MelderError) {
@@ -4577,6 +4583,7 @@ static void do_runSubprocess () {
 		else if (arg->which == Stackel_STRING)
 			arguments [iarg] = Melder_dup (arg->getString());
 	}
+	Melder_checkTrust (theInterpreter, U"run the subprocess command:\n“", commandFile->getString(), U" ", flatten_STR (arguments.get(), U"˰").get(), U"”");
 	try {
 		Melder_runSubprocess (commandFile->getString(), numberOfArguments - 1, arguments.peek2());
 	} catch (MelderError) {
@@ -4602,6 +4609,7 @@ static void do_runSubprocess_STR () {
 		else if (arg->which == Stackel_STRING)
 			arguments [iarg] = Melder_dup (arg->getString());
 	}
+	Melder_checkTrust (theInterpreter, U"run the subprocess command:\n“", commandFile->getString(), U" ", flatten_STR (arguments.get(), U"˰").get(), U"”");
 	autostring32 result;
 	try {
 		result = runSubprocess_STR (commandFile->getString(), numberOfArguments - 1, arguments.peek2());
@@ -5442,6 +5450,21 @@ static void do_combine_VEC () {
 	}
 	pushNumericVector (result.move());
 }
+static void do_blake3_VEC () {
+	const Stackel narg = pop;
+	Melder_assert (narg->which == Stackel_NUMBER);
+	Melder_require (narg->number == 1,
+		U"The function “blake3#” requires exactly one argument (namely a vector, matrix or string), not the ", narg->number, U" given.");
+	const Stackel arg = pop;
+	if (arg->which == Stackel_NUMERIC_VECTOR)
+		pushNumericVector (blake3_VEC (arg->numericVector));
+	else if (arg->which == Stackel_NUMERIC_MATRIX)
+		pushNumericVector (blake3_VEC (arg->numericMatrix));
+	else if (arg->which == Stackel_STRING)
+		pushNumericVector (blake3_VEC (arg->getString()));
+	else
+		Melder_throw (U"The argument of the function “blake3#” should be a vector, a matrix or a string, not ", arg->whichText(), U".");
+}
 static void do_part_VEC () {
 	/*
 		Check the number of arguments: always 3.
@@ -6009,6 +6032,7 @@ static void do_tryToWriteFile () {
 	if (s->which == Stackel_STRING) {
 		structMelderFile file { };
 		Melder_relativePathToFile (s->getString(), & file);
+		Melder_checkTrust (theInterpreter, U"try to write to the file\n", & file);
 		pushNumber (Melder_tryToWriteFile (& file));
 	} else {
 		Melder_throw (U"The function “tryToWriteFile” requires a string, not ", s->whichText(), U".");
@@ -6021,6 +6045,7 @@ static void do_tryToAppendFile () {
 	if (s->which == Stackel_STRING) {
 		structMelderFile file { };
 		Melder_relativePathToFile (s->getString(), & file);
+		Melder_checkTrust (theInterpreter, U"try to append to the file\n", & file);
 		pushNumber (Melder_tryToAppendFile (& file));
 	} else {
 		Melder_throw (U"The function “tryToAppendFile” requires a string, not ", s->whichText(), U".");
@@ -6779,10 +6804,18 @@ static void do_string_STR () {
 		Melder_throw (U"The function “string$” requires a number, not ", value->whichText(), U".");
 	}
 }
+static void do_horizontal_STR () {
+	const Stackel array = pop;
+	if (array->which == Stackel_STRING_ARRAY) {
+		pushString (horizontal_STR (array->stringArray));
+	} else {
+		Melder_throw (U"The function “horizontal$” requires a string array.");
+	}
+}
 static void do_vertical_STR () {
 	const Stackel array = pop;
 	if (array->which == Stackel_STRING_ARRAY) {
-		pushString (Melder_dup (Melder_STRVEC (array->stringArray)));
+		pushString (vertical_STR (array->stringArray));
 	} else {
 		Melder_throw (U"The function “vertical$” requires a string array.");
 	}
@@ -6857,6 +6890,98 @@ static void do_percent_STR () {
 		Melder_throw (U"The function “percent$” requires two numbers (value and precision), not ", value->whichText(), U" and ", precision->whichText(), U".");
 	}
 }
+static void do_graphicalPercent_STR () {
+	const Stackel precision = pop, value = pop;
+	if (value->which == Stackel_NUMBER && precision->which == Stackel_NUMBER) {
+		autostring32 result = Melder_dup (Melder_graphicalPercent (value->number, Melder_iround (precision->number)));
+		pushString (result.move());
+	} else {
+		Melder_throw (U"The function “graphicalPercent$” requires two numbers (value and precision), not ", value->whichText(), U" and ", precision->whichText(), U".");
+	}
+}
+static void do_bigInteger_STR () {
+	const Stackel value = pop;
+	if (value->which == Stackel_NUMBER) {
+		if (value->number < INT54_MIN || value->number > INT54_MAX)
+			Melder_throw (U"bigInteger(): the number ", value->number, U" cannot be represented precisely as an integer.");
+		autostring32 result = Melder_dup (Melder_bigInteger (int64 (value->number)));   // guarded cast
+		pushString (result.move());
+	} else {
+		Melder_throw (U"The function “bigInteger$” requires a number, not ", value->whichText(), U".");
+	}
+}
+static void do_half_STR () {
+	const Stackel value = pop;
+	if (value->which == Stackel_NUMBER) {
+		autostring32 result = Melder_dup (Melder_half (value->number));
+		pushString (result.move());
+	} else {
+		Melder_throw (U"The function “half$” requires a number, not ", value->whichText(), U".");
+	}
+}
+static void do_graphicalHalf_STR () {
+	const Stackel value = pop;
+	if (value->which == Stackel_NUMBER) {
+		autostring32 result = Melder_dup (Melder_graphicalHalf (value->number));
+		pushString (result.move());
+	} else {
+		Melder_throw (U"The function “graphicalHalf$” requires a number, not ", value->whichText(), U".");
+	}
+}
+static void do_single_STR () {
+	const Stackel value = pop;
+	if (value->which == Stackel_NUMBER) {
+		autostring32 result = Melder_dup (Melder_single (value->number));
+		pushString (result.move());
+	} else {
+		Melder_throw (U"The function “single$” requires a number, not ", value->whichText(), U".");
+	}
+}
+static void do_graphicalSingle_STR () {
+	const Stackel value = pop;
+	if (value->which == Stackel_NUMBER) {
+		autostring32 result = Melder_dup (Melder_graphicalSingle (value->number));
+		pushString (result.move());
+	} else {
+		Melder_throw (U"The function “graphicalSingle$” requires a number, not ", value->whichText(), U".");
+	}
+}
+static void do_double_STR () {
+	const Stackel value = pop;
+	if (value->which == Stackel_NUMBER) {
+		autostring32 result = Melder_dup (Melder_double (value->number));
+		pushString (result.move());
+	} else {
+		Melder_throw (U"The function “double$” requires a number, not ", value->whichText(), U".");
+	}
+}
+static void do_graphicalDouble_STR () {
+	const Stackel value = pop;
+	if (value->which == Stackel_NUMBER) {
+		autostring32 result = Melder_dup (Melder_graphicalDouble (value->number));
+		pushString (result.move());
+	} else {
+		Melder_throw (U"The function “graphicalDouble$” requires a number, not ", value->whichText(), U".");
+	}
+}
+static void do_naturalLogarithm_STR () {
+	const Stackel value = pop;
+	if (value->which == Stackel_NUMBER) {
+		autostring32 result = Melder_dup (Melder_naturalLogarithm (value->number));
+		pushString (result.move());
+	} else {
+		Melder_throw (U"The function “naturalLogarithm$” requires a number, not ", value->whichText(), U".");
+	}
+}
+static void do_graphicalNaturalLogarithm_STR () {
+	const Stackel value = pop;
+	if (value->which == Stackel_NUMBER) {
+		autostring32 result = Melder_dup (Melder_graphicalNaturalLogarithm (value->number));
+		pushString (result.move());
+	} else {
+		Melder_throw (U"The function “graphicalNaturalLogarithm$” requires a number, not ", value->whichText(), U".");
+	}
+}
 static void do_hexadecimal_STR () {
 	const Stackel precision = pop, value = pop;
 	if (value->which == Stackel_NUMBER && precision->which == Stackel_NUMBER) {
@@ -6873,6 +6998,7 @@ static void do_deleteFile () {
 	if (f->which == Stackel_STRING) {
 		structMelderFile file { };
 		Melder_relativePathToFile (f->getString(), & file);
+		Melder_checkTrust (theInterpreter, U"delete the file\n", & file);
 		MelderFile_delete (& file);
 		pushNumber (1);
 	} else {
@@ -6887,6 +7013,7 @@ static void do_moveAndOrRenameFile () {
 		structMelderFile fromFile { }, toFile { };
 		Melder_relativePathToFile (from->getString(), & fromFile);
 		Melder_relativePathToFile (to->getString(), & toFile);
+		Melder_checkTrust (theInterpreter, U"move or rename the file\n", & fromFile, U" to ", & toFile);
 		MelderFile_moveAndOrRename (& fromFile, & toFile);
 		pushNumber (1);
 	} else {
@@ -6900,7 +7027,10 @@ static void do_createFolder () {
 	if (f->which == Stackel_STRING) {
 		structMelderFolder folder { };
 		Melder_relativePathToFolder (f->getString(), & folder);
-		MelderFolder_create (& folder);
+		if (! MelderFolder_exists (& folder)) {   // don't check for trust if the folder exists
+			Melder_checkTrust (theInterpreter, U"create the folder\n", & folder);
+			MelderFolder_create (& folder);
+		}
 		pushNumber (1);
 	} else {
 		Melder_throw (U"The function “createFolder” requires a string, not ", f->whichText(), U".");
@@ -6913,7 +7043,10 @@ static void do_createDirectory () {
 	if (f->which == Stackel_STRING) {
 		structMelderFolder folder { };
 		Melder_relativePathToFolder (f->getString(), & folder);
-		MelderFolder_create (& folder);
+		if (! MelderFolder_exists (& folder)) {   // don't check for trust if the folder exists
+			Melder_checkTrust (theInterpreter, U"create the directory\n", & folder);
+			MelderFolder_create (& folder);
+		}
 		pushNumber (1);
 	} else {
 		Melder_throw (U"The function “createDirectory” requires a string, not ", f->whichText(), U".");
@@ -7547,16 +7680,20 @@ static void do_askForTrust () {
 		} else
 			message [1] =  U"Your untitled script or notebook";
 		message [3] = U"requests permission to control your computer (e.g. it may want to overwrite files,\n"
-			"delete folders, run system commands, and/or access the internet).";
-		message [4] = U"Allow this only if you fully trust the intentions and skills of the author(s).";
+				"delete folders, run system commands, and/or access the internet).";
+		message [4] = U"Allow this only if you fully trust the intentions and skills of the author(s),\n"
+				"AND the intentions and skills of the author(s) of the script(s) called by this script directly or indirectly.";
 		conststring32 option1 = U"CANCEL\n(because I don’t completely trust the authors’ skills and/or intentions)";
 		conststring32 option2 =
 			theInterpreter -> scriptReference ?
-				U"Yes, I allow this script to CONTROL MY COMPUTER\n(because I fully trust its authors’ skills and intentions)"
+				U"Yes, I allow this script to CONTROL MY COMPUTER, because I fully trust the skills and\n"
+				"intentions of its authors AND of those of the authors of any scripts called by it directly or indirectly."
 			: theInterpreter -> notebookReference ?
-				U"Yes, I allow this notebook to CONTROL MY COMPUTER,\n(because I fully trust its authors’ skills and intentions)"
+				U"Yes, I allow this notebook to CONTROL MY COMPUTER, because I fully trust the skills and\n"
+				"intentions of its authors AND of those of the authors of any scripts called by it directly or indirectly."
 			:
-				U"Yes, I allow this script or notebook to CONTROL MY COMPUTER,\n(because I fully trust its authors’ skills and intentions)";
+				U"Yes, I allow this script or notebook to CONTROL MY COMPUTER, because I fully trust the skills and\n"
+				"intentions of its authors AND of those of the authors of any scripts called by it directly or indirectly.";
 		const bool trusted = GuiTrust_get (parentShell, optionalTrustWindowOwningEditor,
 			message [1], message [2], message [3], message [4], message [5],
 			option1, option2, nullptr, nullptr, nullptr, theInterpreter
@@ -9073,6 +9210,7 @@ CASE_NUM_WITH_TENSORS (LOG10_, do_log10)
 } break; case NUMBER_OF_ROWS_: { do_numberOfRows ();
 } break; case NUMBER_OF_COLUMNS_: { do_numberOfColumns ();
 } break; case COMBINE_VEC_: { do_combine_VEC ();
+} break; case BLAKE3_VEC_: { do_blake3_VEC ();
 } break; case PART_VEC_: { do_part_VEC ();
 } break; case PART_MAT_: { do_part_MAT ();
 } break; case EDITOR_: { do_editor ();
@@ -9161,6 +9299,7 @@ CASE_NUM_WITH_TENSORS (LOG10_, do_log10)
 } break; case OBJECT_ROW_STR_: { do_object_row_STR ();
 } break; case OBJECT_COL_STR_: { do_object_col_STR ();
 } break; case STRING_STR_: { do_string_STR ();
+} break; case HORIZONTAL_STR_: { do_horizontal_STR ();
 } break; case VERTICAL_STR_: { do_vertical_STR ();
 } break; case NUMBERS_VEC_: { do_numbers_VEC ();
 } break; case SLEEP_: { do_sleep ();
@@ -9168,6 +9307,16 @@ CASE_NUM_WITH_TENSORS (LOG10_, do_log10)
 } break; case UNICODE_STR_: { do_unicode_STR ();
 } break; case FIXED_STR_: { do_fixed_STR ();
 } break; case PERCENT_STR_: { do_percent_STR ();
+} break; case GRAPHICAL_PERCENT_STR_: { do_graphicalPercent_STR ();
+} break; case BIG_INTEGER_STR_: { do_bigInteger_STR ();
+} break; case HALF_STR_: { do_half_STR ();
+} break; case GRAPHICAL_HALF_STR_: { do_graphicalHalf_STR ();
+} break; case SINGLE_STR_: { do_single_STR ();
+} break; case GRAPHICAL_SINGLE_STR_: { do_graphicalSingle_STR ();
+} break; case DOUBLE_STR_: { do_double_STR ();
+} break; case GRAPHICAL_DOUBLE_STR_: { do_graphicalDouble_STR ();
+} break; case NATURAL_LOGARITHM_STR_: { do_naturalLogarithm_STR ();
+} break; case GRAPHICAL_NATURAL_LOGARITHM_STR_: { do_graphicalNaturalLogarithm_STR ();
 } break; case HEXADECIMAL_STR_: { do_hexadecimal_STR ();
 } break; case DELETE_FILE_: { do_deleteFile ();
 } break; case MOVE_AND_OR_RENAME_FILE_: { do_moveAndOrRenameFile ();

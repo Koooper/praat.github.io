@@ -25,7 +25,7 @@
 */
 
 #include "PowerCepstrumWorkspace.h"
-#include "Matrix.h"
+#include "CPP.h"
 #include "Sound.h"
 #include "Table.h"
 
@@ -56,6 +56,10 @@ autoPowerCepstrogram PowerCepstrogram_smooth (PowerCepstrogram me, double timeAv
 
 autoTable PowerCepstrogram_to_Table_hillenbrand (PowerCepstrogram me, double pitchFloor, double pitchCeiling);
 
+autoCPP PowerCepstrogram_to_CPP (PowerCepstrogram me, double pitchFloor, double pitchCeiling, 
+	kVector_peakInterpolation peakInterpolationType, double qstartFit, double qendFit,
+	kCepstrum_trendType lineType, kCepstrum_trendFit fitMethod);
+
 autoTable PowerCepstrogram_to_Table_CPP (PowerCepstrogram me, bool includeFrameNumber, bool includeTime, 
 	integer numberOfTimeDecimals, integer numberOfCPPdecimals, bool includeQuefrency, integer numberOfQuefrencyDecimals,
 	double pitchFloor, double pitchCeiling, double deltaF0, kVector_peakInterpolation peakInterpolationType,
@@ -70,7 +74,16 @@ autoTable PowerCepstrogram_to_Table_CPPvalues (PowerCepstrogram me, double pitch
 	double deltaF0, kVector_peakInterpolation peakInterpolationType, double qstartFit, double qendFit,
 	kCepstrum_trendType lineType, kCepstrum_trendFit fitMethod);
 
+/*
+	The following Table is only for 6.0.48 compatibility:
+	To Table (peak prominence)": columns time quefrency cpp f0 rnr
+*/
+autoTable PowerCepstrogram_to_Table_peakProminence (PowerCepstrogram me, double pitchFloor,
+	double pitchCeiling, double deltaF0, kVector_peakInterpolation peakInterpolationType,
+	double qminFit, double qmaxFit, kCepstrum_trendType lineType, kCepstrum_trendFit fitMethod);
+
 autoPowerCepstrum PowerCepstrogram_to_PowerCepstrum_slice (PowerCepstrogram me, double time);
+
 
 autoPowerCepstrogram PowerCepstrogram_subtractTrend (constPowerCepstrogram me, double qstartFit, double qendFit,
 	kCepstrum_trendType lineType, kCepstrum_trendFit fitMethod);

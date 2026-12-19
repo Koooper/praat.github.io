@@ -29,6 +29,46 @@ R"~~~(
 
 Latest changes in Praat.
 
+##7.0.03# (8 November 2026)
+• Allow concurrent use of Praat 6 and Praat 7.
+• Prevent potential division by zero in ##Sound: To Pitch...# (this could cause incomplete drawing in the Pitch window).
+• Windows: repaired a bug by which PNG files could show IPA symbols incorrectly if the IPA fonts were not available.
+• Made ##Table: Line graph...# resistant against undefined values.
+• Corpus: read Kiel corpus files.
+
+##7.0.02# (26 August 2026)
+• Corpus: extract TextGrid, Sound, speakers Table.
+• CGN Corpus: extract components, education regions.
+• Sound: To CPP...
+
+##7.0.01# (18 August 2026)
+• @CPP.
+• Corpus: read CGN 2.0.3.
+
+##7.0# (4 August 2026)
+• Major version update, because of the following two breaking changes.
+• Full-trust checking for scripts that attempt to write files or access system commands
+  (this is a breaking change for automation).
+• New location of settings file, buttons file and plug-ins on Mac, Windows and Linux,
+  corresponding to how these platforms standardized such locations since 2007
+  (this is a breaking change for plug-in writers and users of the sendpraat subroutine).
+• Flatpak distribution by Anna Simmons.
+
+##6.6.30# (30 June 2026)
+• Tutorial documentation on @@speech recognition@.
+• Removed a crashing bug when cross-correlating or convolving two MFCC objects.
+• A bit of spectrogram colouring.
+
+##6.4.67# (21 May 2026)
+• Include Anastasia Shchupak as Praat’s third author.
+• Made the Voice Report give “undefined” H1-minus-H2 values (instead of an error message) if there are zero pulses.
+
+##6.4.66# (18 May 2026)
+• Much faster automatic transcription on Windows and Linux.
+• Standalone diarization.
+• Corrected a crash in sorting an Eigen object (could affect discriminant analysis).
+• Removed a bug introduced in 6.4.52 by which running a log script in the Sound window would stop any pending pause window.
+
 ##6.4.65# (24 April 2026)
 • Fixed a bug that could lead to a “Text is not valid UTF-8” error message in automatic transcription.
 • More windows recognize Command-Q (##Quit Praat#).
@@ -1108,7 +1148,7 @@ then dragged the mouse out of that window, then released the mouse button, and t
 • Table window: added a preference for the interpretation of graphical style symbols (`%#^_@`).
 
 ##6.0.14# (11 February 2016)
-• Linux: corrected a bug by which the Tab short-cut for playing a sound would not work if the NumLock key was on.
+• Linux: corrected a bug by which the Tab shortcut for playing a sound would not work if the NumLock key was on.
 • Mac 64-bit: corrected a bug that could cause Praat to crash if the Tab key was pressed in a dialog window.
 
 ##6.0.13# (31 January 2016)

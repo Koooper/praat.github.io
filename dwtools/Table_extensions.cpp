@@ -1,6 +1,6 @@
 /* Table_extensions.cpp
-	 *
- * Copyright (C) 1997-2023 David Weenink, Paul Boersma 2017
+ *
+ * Copyright (C) 1997-2026 David Weenink, 2011-2021,2023,2024,2026 Paul Boersma
  *
  * This code is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -40,6 +40,107 @@
 #include "Strings_extensions.h"
 #include "Covariance.h"
 #include "Table_extensions.h"
+#include <fcntl.h>
+#include "xlsxio_read.h"
+
+struct _xlsxReader_deleter {
+	void operator() (xlsxioreader h) const { xlsxioread_close (h); }
+};
+struct _xlsxSheet_deleter {
+	void operator() (xlsxioreadersheet h) const { xlsxioread_sheet_close (h); } 
+};
+struct _xlsxString_deleter {
+	void operator() (char *p) const { xlsxioread_free (p); }
+};
+using autoXLSXReader = std::unique_ptr <std::remove_pointer_t <xlsxioreader>, _xlsxReader_deleter>;
+using autoXLSXSheet = std::unique_ptr <std::remove_pointer_t <xlsxioreadersheet>, _xlsxSheet_deleter>;
+using autoXLSXString = std::unique_ptr <char, _xlsxString_deleter>;
+
+/*
+	Called by expat's generate_hash_secret_salt() (external/expat/xmlparse.c, XML_PRAAT_ENTROPY),
+	once for every XML parser, to fill the 16-byte SipHash key that protects
+	expat's hash tables against hash flooding (CVE-2012-0876).
+	This replaces expat's platform-dependent entropy sources (getrandom, arc4random_buf, rand_s, /dev/urandom).
+
+	We use the spare random channel, so that reading an xlsx file does not change the random sequence
+	of the channel in which scripts run (channel 0): a script that called
+	random_initializeWithSeedUnsafelyButPredictably() keeps getting the same numbers
+	whether or not it reads xlsx files in between.
+	Not thread-safe if several threads read xlsx files at the same time (they would share channel 402).
+ */
+extern "C" void praat_expat_fillHashSalt (void *target, size_t count) {
+	const integer savedChannel = NUMrandom_getChannel ();
+	NUMrandom_useSpareChannel ();
+	unsigned char *bytes = (unsigned char *) target;
+	for (size_t ibyte = 0; ibyte < count; ibyte ++)
+		bytes [ibyte] = (unsigned char) NUMrandomInteger (0, 255);
+	NUMrandom_setChannel (savedChannel);
+}
+
+static void xlsx_throwIfError (conststring32 context) {
+	const char *error = xlsxioread_get_last_error ();
+	if (error && error [0] != '\0') {
+		autostring32 error32 = Melder_8to32_e (error);   // copy before clearing the C buffer
+		xlsxioread_clear_last_error ();
+		Melder_throw (context, U"\n", error32.get());
+	}
+}
+
+autoTable Table_readFromXLSXFile (MelderFile file) {
+	try {
+		autoTable me = Thing_new (Table);
+		autoXLSXReader reader (xlsxioread_open (Melder_peek32to8 (file->path)));
+		Melder_require (reader,
+			U"Cannot open xlsx file ", MelderFile_messageName (file));
+		/*
+			Read values from first sheet 
+			TODO: or use XLSXIOREAD_SKIP_NONE??
+		*/
+		autoXLSXSheet sheet (xlsxioread_sheet_open (reader.get(), NULL, XLSXIOREAD_SKIP_EMPTY_ROWS));
+		Melder_require (sheet,
+			U"Cannot open sheet");
+		/*
+			If an error occurs during reading a row, 'xlsxioread_sheet_next_row' returns 0, but also at the end!
+			Therefore we have to clear the error buffer before we start!
+		*/
+		xlsxioread_clear_last_error ();
+		integer irow = -1, ncol = 0;
+		autoSTRVEC header;
+		while (xlsxioread_sheet_next_row (sheet.get())) {
+			integer icol = 1;
+			if (irow > 0)
+				Table_appendRow (me.get());
+			else if (irow == 0) {
+				ncol = header.size;
+				if (ncol < 1)
+					return me;
+				me = Table_createWithColumnNames (1, header.get()); // yes, 1 row to start with
+			}
+			irow ++;
+			char *value; // UTF-8 always
+			while ((value = xlsxioread_sheet_next_cell (sheet.get())) != NULL) {
+				conststring32 val32 = Melder_peek8to32_u (value);
+				if (irow == 0) {
+					header.insert (0, val32);
+					// trim trailing whitespace
+					integer length = Melder_length (val32);
+					while (length > 0 && Melder_isHorizontalSpace (val32 [length - 1]))
+						-- length;
+					header [header.size] [length] = U'\0';
+				} else {
+					Melder_require (icol <= ncol,
+						U"In row ", irow, U" the number of cells is larger than the number of columns (", ncol, U").");
+					Table_setStringValue (me.get(), irow, icol ++, val32);
+				}
+				xlsxioread_free (value);
+			}
+		}
+		xlsx_throwIfError (Melder_cat (U"Error after row ", irow, U"."));   // next_row returns 0 on error *and* at the end
+		return me;
+	} catch (MelderError) {
+		Melder_throw (U"Cannot read a Table from an Excel file.");
+	}
+}
 
 autoTable FileInMemorySet_downto_Table (FileInMemorySet me, bool openFilesOnly) {
 	try {
@@ -562,8 +663,8 @@ autoTable Table_getTwoWayAnalysisOfVarianceF (Table me, integer column, integer 
 		autoVEC data = raw_VEC (numberOfData);
 		for (integer irow = 1; irow <= numberOfData; irow ++)
 			data [irow] = my rows.at [irow] -> cells [column]. number;
-		const integer numberOfLevelsA = levelsA -> classes -> size;
-		const integer numberOfLevelsB = levelsB -> classes -> size;
+		const integer numberOfLevelsA = levelsA -> classes->size;
+		const integer numberOfLevelsB = levelsB -> classes->size;
 		
 
 		conststring32 label_A = my columnHeaders [factorColumnA]. label.get();
@@ -996,7 +1097,7 @@ void Table_boxPlots (Table me, Graphics g, constINTVEC const& dataColumnNumbers,
 			return;
 		const integer numberOfData = my rows.size;
 		autoStringsIndex si = Table_to_StringsIndex_column (me, factorColumnNumber, kStrings_sorting::NUMBER_AWARE);
-		const integer numberOfLevels = si -> classes -> size;
+		const integer numberOfLevels = si -> classes->size;
 		if (ymin == ymax) {
 			ymin = 1e308, ymax = - ymin;
 			for (integer icol = 1; icol <= numberOfSelectedColumns; icol ++) {
@@ -1270,8 +1371,8 @@ static bool Graphics_getConnectingLine (Graphics g, conststring32 text1, double 
 	const double width2 = Graphics_textWidth (g, text2);
 	const double h = Graphics_dyMMtoWC (g, 1.5 * fontSize * 25.4 / 72.0) / 1.5;
 	const double xleft = x1 < x2 ? x1 : x2, xright = x2 > x1 ? x2 : x1;
-	double xi [3], yi [3];
-	int numberOfIntersections = NUMgetIntersectionsWithRectangle (x1, y1, x2, y2, xleft - width1 / 2.0, y1 - h/2, xleft + width1 / 2.0, y1 + h/2, xi, yi);
+	double xi [1+3], yi [1+3];   // TODO: explain in `NUMgetIntersectionsWithRectangle` why the maximum number of intersections can be 3
+	integer numberOfIntersections = NUMgetIntersectionsWithRectangle (x1, y1, x2, y2, xleft - width1 / 2.0, y1 - h/2, xleft + width1 / 2.0, y1 + h/2, xi, yi);
 	if (numberOfIntersections == 1) {
 		*x3 = xi [1];
 		*y3 = yi [1];
@@ -1318,6 +1419,7 @@ void Table_lineGraph (Table me, Graphics g, integer xcolumn, double xmin, double
 		//double symbolHeight = lineSpacing / 1.5;
 		double x1, y1;
 		Graphics_setFontSize (g, symbolFontSize);
+		autoLineSegmentClipper clipper = LineSegmentClipper_create (xmin, xmax, ymin, ymax);
 		for (integer irow = 1; irow <= my rows.size; irow ++) {
 			const double y2 = Table_getNumericValue_a (me, irow, ycolumn);
 			double x2 = xIsNumeric ? Table_getNumericValue_a (me, irow, xcolumn) : irow;
@@ -1326,10 +1428,10 @@ void Table_lineGraph (Table me, Graphics g, integer xcolumn, double xmin, double
 				if (symbol && y2 >= ymin && y2 <= ymax && x2 <= xmax)
 					Graphics_text (g, x2, y2, symbol);
 				if (irow > 1) {
-					double x3, y3, x4, y4, xo1, yo1, xo2, yo2;
+					double x3, y3, x4, y4;
 					if (Graphics_getConnectingLine (g, symbol, symbolFontSize, x1, y1, symbol, x2, y2, & x3, & y3, & x4, & y4) && 
-							NUMclipLineWithinRectangle (x3, y3, x4, y4, xmin, ymin, xmax, ymax, & xo1, & yo1, & xo2, & yo2))
-						Graphics_line (g, xo1, yo1, xo2, yo2);
+							clipper -> clip (x3, y3, x4, y4))
+						Graphics_line (g, x3, y3, x4, y4);
 				}
 			} else {
 				x2 = x2 < xmin ? xmin : xmax;

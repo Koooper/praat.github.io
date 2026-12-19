@@ -18,7 +18,7 @@
  * along with this work. If not, see <http://www.gnu.org/licenses/>.
  */
 
-//#include "melder.h"
+#include "Eigen.h"
 #include "NUMFourier.h"
 #include "Sound_extensions.h"
 #include "Spectrum.h"
@@ -47,100 +47,72 @@ inline double getPhysicalAnalysisWidth (double effectiveAnalysisWidth, kSound_wi
 Thing_define (SoundFrames, Thing) {
 
 	constSound inputSound;
-	mutableSampled output;
+	mutableSampled output;					// needed for the x1, dx, nx
 	double physicalAnalysisWidth;			// depends on the effectiveAnalysiswidth and the window window shape
-	integer soundFrameSize; 				// determined by the physicalAnalysisWidth and the samplingFrequency of the Sound
-	autoSound frameAsSound;					// the (possibly multichannel) frame as a Sound
+	integer soundFrameSize; 				// deoends on the physicalAnalysisWidth and the samplingFrequency of the Sound
+	autoSound frameAsSound;					// the (possibly multichannel) frame
 	autoVEC windowFunction;					// the actual window used of size soundFrameSize
 	autoVEC soundFrame;						// convenience: average of the channels
-	kSound_windowShape windowShape;			// Type: Rectangular, triangular, hamming, etc..
-	bool subtractChannelMean = true;		// if true, the frame mean of each channel will be subtracted before windowing
+	kSound_windowShape windowShape;			// Type: Rectangular, Triangular, Hamming, etc..
+	bool subtractChannelMean = true;		// if true: frame mean of channel will be subtracted before windowing
+	/*
+		Many analyses also need the one-sided power spectrum.
+		The type of spectrum is determined by the interpolationFactor:
+			interpolationFactor < 0 : no spectrum needed
+			interpolationFactor = 0 : DFT power spectrum
+			interpolationFactor = 1 : FFT power spectrum: nfft1 = next power of 2
+		Larger interpolationFactors add even more zero's:
+			interpolationFactor = 2 : FFT power spectrum: nfft2 = 2 * nfft1
+			interpolationFactor = 4 : FFT power spectrum: nfft3 = 4 * nfft1
+	*/
+	integer interpolationFactor = 1;
+	integer numberOfFourierSamples;			// depends on interpolationFactor
+	autoVEC fourierSamples;					// size: numberOfFourierSamples
+	autoVEC fourierSamples_channel;			// size: numberOfFourierSamples; buffer for multi-channel sounds
+	autoNUMFourierTable fourierTable;		// size: numberOfFourierSamples;
+	integer numberOfFrequencies;			// numberOfFourierSamples / 2 + 1;
+	autoVEC onesidedPowerSpectrum;			// size: numberOfFrequencies
 
 private:
 	
-	void initCommon (kSound_windowShape windowShape, bool subtractFrameMean);
+	void initCommon (kSound_windowShape windowShape, bool subtractFrameMean, integer interpolationFactor);
+	
+	void soundFrameToPower_channelAveraged ();
 	
 public:
-	
 	/*
-		Calculate the output sampling from the input parameters,
-		this is the default case
-	*/
-	void initForToSampled (constSound input, double effectiveAnalysisWidth, double timeStep,
-		kSound_windowShape windowShape, bool subtractChannelMean);
-	
-	/*
-		In special cases we need the sampling (x1, dx, nx) of the output Sampled:
+		In normal cases we need the sampling (x1, dx, nx) of the output Sampled:
 		like for the FormantPath.
 	*/
-	void initForIntoSampled (constSound input, mutableSampled output, double effectiveAnalysisWidth,
-		kSound_windowShape windowShape, bool subtractChannelMean);
+	void init_fixedSampling (constSound input, mutableSampled output, double effectiveAnalysisWidth,
+		kSound_windowShape windowShape, bool subtractChannelMean, integer interpolationFactor);
 	
-	Sound getFrame (integer iframe);
+	/*
+		For special cases the output sampling from the input parameters,
+	*/
+	void init (constSound input, double timeStep, double effectiveAnalysisWidth,
+		kSound_windowShape windowShape, bool subtractChannelMean, integer interpolationFactor);
 	
-	VEC getMonoFrame (integer iframe);
+	Sound getSoundFrame (integer iframe);
+	
+	VEC getMonoSoundFrame (integer iframe);
+	
+	VEC getOneSidedPowerSpectrum (integer iframe);
+	
 };
 
-autoSoundFrames SoundFrames_createForIntoSampled (constSound input, mutableSampled output, double effectiveAnalysisWidth,
-	kSound_windowShape windowShape, bool subtractChannelMean);
+autoSoundFrames SoundFrames_create (constSound input, mutableSampled output, double effectiveAnalysisWidth,
+	kSound_windowShape windowShape, bool subtractChannelMean, integer interpolationFactor);
 
-autoSoundFrames SoundFrames_createForToSampled (constSound input, double effectiveAnalysisWidth, double timeStep,
-	kSound_windowShape windowShape, bool subtractChannelMean);
+autoSoundFrames SoundFrames_create (constSound input, double timeStep, double effectiveAnalysisWidth,
+	kSound_windowShape windowShape, bool subtractChannelMean, integer interpolationFactor);
 
-#if 0
-Thing_define (SoundFrameIntoSpectrum, SoundFrames) {
-	autoSpectrum spectrum;
-	integer fftInterpolationFactor = 1;		// 0 = DFT, 1 = FFT, 2, 4, 8 FFT with extra zero's
-	integer numberOfFourierSamples;
-	autoVEC fourierSamples;					// size = numberOfFourierSamples
-	autoVEC fourierSamples_channel;
-	autoVEC power_channelAveraged;
-	autoNUMFourierTable fourierTable;		// of dimension numberOfFourierSamples;
-	
-	void init (constSound input, double effectiveAnalysisWidth, double timeStep,
-		kSound_windowShape windowShape, bool subtractChannelMean)
-	{
-		SoundFrameIntoSpectrum_Parent :: init (input, effectiveAnalysisWidth, timeStep, windowShape,  subtractChannelMean);
-		init_spectralPart ();
-	}
-	
-	Spectrum getSpectrum () {
-		
-	}
-	
-private:
-	
-	void init_spectralPart () {
-		our numberOfFourierSamples = our frameAsSound -> nx;
-		if (our fftInterpolationFactor > 0) {
-			our numberOfFourierSamples = Melder_iroundUpToPowerOfTwo (numberOfFourierSamples);
-			for (integer imultiply = fftInterpolationFactor; imultiply > 1; imultiply --)
-				our numberOfFourierSamples *= 2;
-		}
-		our fourierSamples = raw_VEC (numberOfFourierSamples);
-		our fourierSamples_channel = raw_VEC (numberOfFourierSamples);
-		our power_channelAveraged = raw_VEC (numberOfFourierSamples);
-		const integer numberOfFrequencies = numberOfFourierSamples / 2 + 1;
-		our fourierTable = NUMFourierTable_create (our numberOfFourierSamples);
-		our spectrum = Spectrum_create (0.5 / our frameAsSound -> dx, numberOfFrequencies);
-		our spectrum -> dx = 1.0 / (our frameAsSound -> dx * our numberOfFourierSamples);
-	}
-	
-	void soundFrameToPower_channelAveraged () {
-		const integer numberOfChannels = our frameAsSound -> ny;
-		power_channelAveraged.get()  <<=  0.0;
-		for (integer ichannel = 1; ichannel <= numberOfChannels; ichannel ++) {
-			fourierSamples.part (1, soundFrameSize)  <<=  frameAsSound -> z.row (ichannel);
-			fourierSamples.part (soundFrameSize + 1, numberOfFourierSamples)  <<=  0.0;
-			NUMfft_forward (fourierTable.get(), fourierSamples.get());
-			for (integer i = 1; i <= numberOfFourierSamples; i ++)
-				power_channelAveraged [i] += fourierSamples [i] * fourierSamples [i];
-		}
-		if (numberOfChannels > 1)
-			power_channelAveraged.get()  /=  numberOfChannels;
-	}
+autoVEC windowShape_VEC (kSound_windowShape windowShape, integer size);
 
-};
-#endif /* 0 */
+void windowShape_into_VEC (kSound_windowShape windowShape, VEC inout_window);
+
+autoVEC VEC_firstSlepianWindow (integer n, double samplingFrequency, double halfBandwidth);
+
+autoEigen getDiscreteProlateSpheroidalSequences (integer numberOfDataPoints, double normalizedSpectralWidth, integer numberOfDPSS);
 
 #endif /* _SoundFrames_h_ */

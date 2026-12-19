@@ -119,17 +119,16 @@ autoSound Sound_IntervalTier_cutPartsMatchingLabel (Sound me, IntervalTier thee,
 	}
 }
 
-autoTextGrid Sound_to_TextGrid_speechActivity_silero (Sound me, const double speechProbabilityThreshold,
+autoTextGrid Sound_to_TextGrid_speechActivity_silero (constSound me, const double speechProbabilityThreshold,
 	const double minNonSpeechDuration, const double minSpeechDuration, const double speechPad,
-	conststring32 nonSpeechLabel, conststring32 speechLabel
+	const conststring32 nonSpeechLabel, const conststring32 speechLabel
 ) {
 	try {
-		SileroVadParams sileroVadParams;
-		sileroVadParams.speechProbabilityThreshold = speechProbabilityThreshold;
-		sileroVadParams.minNonSpeechDuration = minNonSpeechDuration;
-		sileroVadParams.minSpeechDuration = minSpeechDuration;
-		sileroVadParams.speechPad = speechPad;
-		autovector <WhisperSegment> vadIntervals = doSileroVad (me, sileroVadParams, nonSpeechLabel, speechLabel);
+		Melder_require (speechProbabilityThreshold <= 1.0,
+				U"The speech probability threshold should be in the interval [0, 1]");
+
+		autovector <SpeechSegment> vadIntervals = doSileroVad (me, speechProbabilityThreshold,
+				minNonSpeechDuration, minSpeechDuration, speechPad, nonSpeechLabel, speechLabel);
 
 		autoTextGrid thee = TextGrid_create (my xmin, my xmax, U"VAD", U"");
 		const IntervalTier vadTier = static_cast <IntervalTier> (thy tiers->at [1]);

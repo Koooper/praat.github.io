@@ -38,24 +38,39 @@ extern "C" {
 struct diarize_context;
 
 // Parameters for diarization
-struct diarize_params {
-    // Segmentation
-    float   seg_duration;       // chunk duration in seconds (default: 10.0)
-    float   seg_step_ratio;     // step as fraction of duration (default: 0.1 = 90% overlap)
+struct diarize_full_params {
+	int n_threads;
 
-    // Clustering
-    float   cluster_threshold;  // agglomerative clustering threshold (default: 0.7046)
-    int     cluster_min_size;   // minimum cluster size (default: 12)
+	// Segmentation
+	float   seg_duration;       // chunk duration in seconds (default: 10.0)
+	float   seg_step_ratio;     // step as fraction of duration (default: 0.1 = 90% overlap)
 
-    // Embedding filter
-    float   min_active_ratio;   // minimum non-overlapping activity to include (default: 0.2)
+	// Clustering: threshold and large-vs-small split (always applied)
+	float   cluster_threshold;  // agglomerative clustering threshold (default: 0.7)
+	int     cluster_min_size;   // minimum cluster size (default: 12)
 
-    // Output
-    int     max_speakers;       // upper bound on number of speakers (default: 20)
+	// Embedding filter
+	float   min_active_ratio;   // minimum non-overlapping activity to include (default: 0.2)
+
+	// Cluster-count constraints (in numbers of distinct speakers).
+	// 0 means "unspecified": no constraint of this kind is applied.
+	// num_speakers     > 0 forces exactly that many clusters.
+	// min_speakers     > 0 forces at least that many clusters.
+	// max_speakers     > 0 forces at most that many clusters.
+	// If multiple are set, num_speakers takes precedence.
+	int     num_speakers;
+	int     min_speakers;
+	int     max_speakers;
+
+	// Per-frame cap on the number of speakers active simultaneously.
+	// Acts as overlap-resolution: the segmentation model can produce
+	// accumulated activations above this; values above it are clipped.
+	// Default: unlimited (INT12_MAX).
+	int     max_simultaneous_speakers;
 };
 
 // Get default parameters
-struct diarize_params diarize_default_params(void);
+struct diarize_full_params diarize_default_params(void);
 
 
 // Model loader — abstraction for reading from file or memory
@@ -80,10 +95,10 @@ void diarize_free(struct diarize_context * ctx);
 // n_samples: number of samples
 // Throws MelderError on failure
 void diarize_full(
-    struct diarize_context * ctx,
-    struct diarize_params    params,
-    const float            * samples,
-    int                      n_samples);
+    struct diarize_context		* ctx,
+    struct diarize_full_params  params,
+    const float					* samples,
+    int							n_samples);
 
 // --- Result accessors ---
 

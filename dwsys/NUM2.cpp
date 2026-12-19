@@ -1,10 +1,10 @@
 /* NUM2.cpp
  *
- * Copyright (C) 1993-2025 David Weenink, Paul Boersma 2017,2020
+ * Copyright (C) 1993-2025 David Weenink, 2017-2026 Paul Boersma
  *
  * This code is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or (at
+ * the Free Software Foundation; either version 3 of the License, or (at
  * your option) any later version.
  *
  * This code is distributed in the hope that it will be useful, but
@@ -41,7 +41,6 @@
  djmw 20060517 Added NUMregexp_compile
  djmw 20060518 Treat NULL string as empty string in strs_replace_regexp/literal. Don't accept empty search in replace_regexStr
  djmw 20060626 Extra NULL argument for ExecRE.
- djmw 20070302 NUMclipLineWithinRectangle
  djmw 20070614 updated to version 1.30 of regular expressions.
  djmw 20071022 Removed function NUMfvector_moment2.
  djmw 20071201 Melder_warning<n>
@@ -360,7 +359,7 @@ autoMAT newMATinverse_fromLowerCholeskyInverse (constMAT m) {
 	return result;
 }
 
-autoMAT newMATsymmetricPositiveDefinte_inverse (constMAT m) {
+autoMAT newMATsymmetricPositiveDefinite_inverse (constMAT m) {
 	autoMAT inverse;
 	try {
 		if (m.nrow == 1) {
@@ -1665,9 +1664,8 @@ integer NUMgetOrientationOfPoints (double x1, double y1, double x2, double y2, d
 	return orientation;
 }
 
-integer NUMgetIntersectionsWithRectangle (double x1, double y1, double x2, double y2, double xmin, double ymin, double xmax, double ymax, double *xi, double *yi) {
+integer NUMgetIntersectionsWithRectangle (double x1, double y1, double x2, double y2, double xmin, double ymin, double xmax, double ymax, double xi [1+3], double yi [1+3]) {
 	double x [6], y [6];
-	integer ni = 0;
 
 	x [1] = x [4] = x [5] = xmin;
 	x [2] = x [3] = xmax;
@@ -1679,7 +1677,7 @@ integer NUMgetIntersectionsWithRectangle (double x1, double y1, double x2, doubl
 		Parametrisation of the lines:
 		l1 = p1 + s (p2 - p1), s in (-inf,+inf)
 		l2 = p3 + t (p4 - p3), t in (-inf,+inf).
-		When s and t are in [0,1] we have line segments between the points.
+		When s and t are in [0, 1] we have line segments between the points.
 		At the intersection l1 == l2. We get for the x and y coordinates:
 			x1 + s (x2 - x1) = x3 + t (x4 - x3).............(1)
 			y1 + s (y2 - y1) = y3 + t (y4 - y3).............(2)
@@ -1701,184 +1699,39 @@ integer NUMgetIntersectionsWithRectangle (double x1, double y1, double x2, doubl
 			To count intersections in a corner only once we have t < 0 instead of t <= 0!
 	*/
 
+	integer ni = 0;
 	for (integer i = 1; i <= 4; i ++) {
 		const double denom = (x [i + 1] - x [i]) * (y2 - y1) - (y [i + 1] - y [i]) * (x2 - x1);
-		if (denom == 0.0)
+		if (! (denom != 0.0))   // NaN-safe
 			continue;
 		
-		// We have an intersection.
-		
+		/*
+			We have an intersection.
+		*/
 		const double t = ((y [i] - y1) * (x2 - x1) - (x [i] - x1) * (y2 - y1)) / denom;
-		if (t < 0.0 || t >= 1.0)
+		if (! (t >= 0.0 && t < 1.0))   // NaN-safe
 			continue;
 		
-		// Intersection is within rectangle side.
-		
+		/*
+			The intersection is within rectangle side.
+		*/
 		const double x3 = x [i] + t * (x [i + 1] - x [i]);
 		const double y3 = y [i] + t * (y [i + 1] - y [i]);
 		
-		// s must also be valid
-		
+		/*
+			s must also be valid
+		*/
 		const double s = ( x1 != x2 ? (x3 - x1) / (x2 - x1) : (y3 - y1) / (y2 - y1) );
-		if (s < 0.0 || s >= 1.0)
+		if (! (s >= 0.0 && s < 1.0))   // NaN-safe
 			continue;
 
 		ni ++;
-		Melder_require (ni <= 3,
+		Melder_require (ni < 3,
 			U"Too many intersections.");
-		
 		xi [ni] = x3;
 		yi [ni] = y3;
 	}
 	return ni;
-}
-
-bool NUMclipLineWithinRectangle (double line_x1, double line_y1, double line_x2, double line_y2, double rect_x1, double rect_y1, double rect_x2, double rect_y2, double *out_line_x1, double *out_line_y1, double *out_line_x2, double *out_line_y2) {
-	integer numberOfRectangleCrossings = 0;
-	double x, y, a, b;
-	double crossing_x [5], crossing_y [5], xmin, xmax, ymin, ymax;
-	double segment_x1 = line_x1, segment_y1 = line_y1, segment_x2 = line_x2, segment_y2 = line_y2;
-	/*
-		This test first because we expect the majority of the tested segments to be within the rectangle
-	*/
-	if (line_x1 >= rect_x1 && line_x1 <= rect_x2 && line_y1 >= rect_y1 && line_y1 <= rect_y2 &&
-			line_x2 >= rect_x1 && line_x2 <= rect_x2 && line_y2 >= rect_y1 && line_y2 <= rect_y2)
-		goto end;
-	/*
-		All lines that are completely outside the rectangle
-	*/
-	if ( (line_x1 <= rect_x1 && line_x2 <= rect_x1) || (line_x1 >= rect_x2 && line_x2 >= rect_x2) ||
-			(line_y1 <= rect_y1 && line_y2 <= rect_y1) || (line_y1 >= rect_y2 && line_y2 >= rect_y2))
-		return false;
-	/*
-		At least line spans (part of) the rectangle.
-		Get extremes in x and y of the line for easy testing further on.
-	*/
-	bool xswap, yswap;
-	if (line_x1 < line_x2) {
-		xmin = line_x1;
-		xmax = line_x2;
-		xswap = false;
-	} else {
-		xmin = line_x2;
-		xmax = line_x1;
-		xswap = true;
-	}
-	if (line_y1 < line_y2) {
-		ymin = line_y1;
-		ymax = line_y2;
-		yswap = false;
-	} else {
-		ymin = line_y2;
-		ymax = line_y1;
-		yswap = true;
-	}
-	
-	if (line_y1 == line_y2) {
-		if (xmin < rect_x1)
-			segment_x1 = rect_x1;
-		if (xmax > rect_x2)
-			segment_x2 = rect_x2;
-		if (xswap)
-			std::swap (segment_x1, segment_x2);
-		goto end;
-	}
-	if (line_x1 == line_x2) {
-		if (ymin < rect_y1)
-			segment_y1 = rect_y1;
-		if (ymax > rect_y2)
-			segment_y2 = rect_y2;
-		if (yswap)
-			std::swap (segment_y1, segment_y2);
-		goto end;
-	}
-	/*
-		Now we know that the line from (line_x1,line_y1) to (line_x2,line_y2) is neither horizontal nor vertical.
-		We can parametrize it as y = ax + b
-	*/
-	a = (line_y1 - line_y2) / (line_x1 - line_x2);
-	b = line_y1 - a * line_x1;
-	
-	/*
-		To determine the crossings we have to avoid counting the crossings in a corner twice.
-		Therefore we test the corners inclusive (..<=..<=..) on the vertical borders of the rectangle
-		and exclusive (..<..<) at the horizontal borders.
-	*/
-	
-	y = a * rect_x1 + b; // Crossing at y with left border: x = rect_x1
-	
-	if (y >= rect_y1 && y <= rect_y2 && xmin < rect_x1) { // Within vertical range?
-		crossing_x [++ numberOfRectangleCrossings] = rect_x1;
-		crossing_y [numberOfRectangleCrossings] = y;
-		crossing_x [2] = xmax;
-		crossing_y [2] = line_x1 > line_x2 ? line_y1 : line_y2;
-	}
-
-	x = (rect_y2 - b) / a; // Crossing at x with top border: y = rect_y2
-	
-	if (x > rect_x1 && x < rect_x2 && ymax > rect_y2) { // Within horizontal range?
-		crossing_x [++ numberOfRectangleCrossings] = x;
-		crossing_y [numberOfRectangleCrossings] = rect_y2;
-		if (numberOfRectangleCrossings == 1) {
-			crossing_y [2] = ymin;
-			crossing_x [2] = line_y1 < line_y2 ? line_x1 : line_x2;
-		}
-	}
-
-	y = a * rect_x2 + b; // Crossing at y with right border: x = rect_x2
-
-	if (y >= rect_y1 && y <= rect_y2 && xmax > rect_x2) { // Within vertical range?
-		crossing_x [++ numberOfRectangleCrossings] = rect_x2;
-		crossing_y [numberOfRectangleCrossings] = y;
-		if (numberOfRectangleCrossings == 1) {
-			crossing_x [2] = xmin;
-			crossing_y [2] = line_x1 < line_x2 ? line_y1 : line_y2;
-		}
-	}
-
-	x = (rect_y1 - b) / a; // Crossing at x with bottom border: y = rect_y1
-
-	if (x > rect_x1 && x < rect_x2 && ymin < rect_y1) {
-		crossing_x [++ numberOfRectangleCrossings] = x;
-		crossing_y [numberOfRectangleCrossings] = rect_y1;
-		if (numberOfRectangleCrossings == 1) {
-			crossing_y [2] = ymax;
-			crossing_x [2] = line_y1 > line_y2 ? line_x1 : line_x2;
-		}
-	}
-	if (numberOfRectangleCrossings == 0)
-		return false;
-	Melder_require (numberOfRectangleCrossings <= 2,
-		U"Too many crossings found.");
-
-	/*
-		If start and endpoint of line are outside rectangle and numberOfRectangleCrossings == 1, than the line only touches.
-	*/
-	
-	if (numberOfRectangleCrossings == 1 && (line_x1 < rect_x1 || line_x1 > rect_x2 || line_y1 < rect_y1 || line_y1 > rect_y2) &&
-		(line_x2 < rect_x1 || line_x2 > rect_x2 || line_y2 < rect_y1 || line_y2 > rect_y2))
-		goto end;
-
-	if ((crossing_x [1] > crossing_x [2] && ! xswap) || (crossing_x [1] < crossing_x [2] && xswap)) {
-		std::swap (crossing_x [1], crossing_x [2]);
-		std::swap (crossing_y [1], crossing_y [2]);
-	}
-	segment_x1 = crossing_x [1];
-	segment_y1 = crossing_y [1];
-	segment_x2 = crossing_x [2];
-	segment_y2 = crossing_y [2];
-	
-end:
-	
-	if (out_line_x1)
-		*out_line_x1 = segment_x1;
-	if (out_line_y1)
-		*out_line_y1 = segment_y1;
-	if (out_line_x2)
-		*out_line_x2 = segment_x2;
-	if (out_line_y2)
-		*out_line_y2 = segment_y2;
-	return true;
 }
 
 void NUMgetEllipseBoundingBox (double a, double b, double cospsi, double *out_width, double *out_height) {
@@ -1920,6 +1773,8 @@ double NUMminimize_brent (double (*f) (double x, void *closure), double a, doubl
 	*/
 	v = a + golden * (b - a);
 	fv = (*f) (v, closure);
+	//Melder_assert (isdefined (v));
+	//Melder_assert (isdefined (fv));
 	x = v;
 	w = v;
 	*fx = fv;
@@ -1929,8 +1784,11 @@ double NUMminimize_brent (double (*f) (double x, void *closure), double a, doubl
 		const double middle_range = (a + b) / 2.0;
 		const double tol_act = sqrt_epsilon * fabs (x) + tol / 3.0;
 		double range = b - a;
-		if (fabs (x - middle_range) + range / 2.0 <= 2.0 * tol_act)
+		if (fabs (x - middle_range) + range / 2.0 <= 2.0 * tol_act) {
+			//Melder_assert (isdefined (x));
+			//Melder_assert (isdefined (*fx));
 			return x;
+		}
 
 		// Obtain the golden section step
 
@@ -1978,6 +1836,8 @@ double NUMminimize_brent (double (*f) (double x, void *closure), double a, doubl
 		{
 			const double t = x + new_step;	// Tentative point for the min
 			const double ft = (*f) (t, closure);
+			//Melder_assert (isdefined (t));
+			//Melder_assert (isdefined (ft));
 
 			/*
 				If t is a better approximation, reduce the range so that
@@ -2016,6 +1876,8 @@ double NUMminimize_brent (double (*f) (double x, void *closure), double a, doubl
 		}
 	}
 	Melder_warning (U"NUMminimize_brent: maximum number of iterations (", itermax, U") exceeded.");
+	//Melder_assert (isdefined (x));
+	//Melder_assert (isdefined (*fx));
 	return x;
 }
 

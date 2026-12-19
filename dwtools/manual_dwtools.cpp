@@ -1,6 +1,6 @@
 /* manual_dwtools.cpp
  *
- * Copyright (C) 1993-2026 David Weenink, 2025 Paul Boersma
+ * Copyright (C) 1993-2026 David Weenink, 2025,2026 Paul Boersma
  *
  * This code is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -2763,6 +2763,25 @@ NORMAL (U"Singular value decomposition with backsubstitution. "
 NORMAL (U"See for more details: @@Golub & van Loan (1996)@ chapters 2 and 3.")
 MAN_END
 
+MAN_BEGIN (U"Matrix: To Eigen (special)...", U"djmw", 20260328)
+INTRO (U"A command to get the @Eigen structure of a square matrix.")
+ENTRY (U"Settings")
+TERM (U"##Matrix type#")
+DEFINITION (U"determines the matrix type. Symmetric matrices always have real eigenvalues and eigenvectors,"
+	" while a general matrix can have complex eigenvalues and eigenvectors. For a general matrix"
+	" the complex eigenvalues always occur in pairs with equal real parts and complex parts"
+	" with opposite signs. ")
+TERM (U"##Number of eigenvalues#")
+DEFINITION (U"The number of eigenvalues you need. If you choose the default, 0, the number of eigenvalues"
+	" will be equal to the dimension of the square matrix. If the number you choose is less than"
+	" the dimension of the matrix then if the sort is %ascending the smallest eigenvalues are selected."
+	" If the sort is %descending the largest eigenvalues are selected.")
+TERM (U"##Sort ascending")
+DEFINITION (U"if true, the eigenvalues and corresponding eigenvectors are sorted from smallest to largest,"
+	" if false the values are sorted from largest to smallest. For a general matrix the eigenvalues/vectors"
+	" are not sorted.")
+MAN_END
+
 MAN_BEGIN (U"Matrix: To NMF (m.u.)...", U"djmw", 20190409)
 INTRO (U"A command to get the @@non-negative matrix factorization@ of a matrix by means of a multiplicative update algorithm.")
 MAN_END
@@ -2875,10 +2894,10 @@ INTRO (U"An algorithm to compute the mean and the variance of an array of number
 	"@@Chan, Golub & LeVeque (1983)@.")
 MAN_END
 
-MAN_BEGIN (U"PatternList", U"djmw", 20160524)
+MAN_BEGIN (U"PatternList", U"djmw", 20160524)  // 2026
 INTRO (U"One of the @@types of objects@ in Praat.")
 INTRO (U"An object of type PatternList is a list of patterns that can serve as "
-	"inputs for a neural net. All elements in a PatternList have to be in the interval [0,1].")
+	"inputs for a neural net. All elements in a PatternList have to be in the interval [0, 1].")
 ENTRY (U"PatternList commands")
 NORMAL (U"Creation:")
 LIST_ITEM (U"\\bu ##Create PatternList with zeroes...#")
@@ -6652,6 +6671,11 @@ MAN_END
 MAN_BEGIN (U"Shepard (1964)", U"djmw", 19980114)
 NORMAL (U"R.N. Shepard (1964): \"Circularity in judgments of relative pitch.\" "
 	"%%Journal of the Acoustical Society of America% #36: 2346\\--2353.")
+MAN_END
+
+MAN_BEGIN (U"Skala (2005)", U"djmw", 20260819)
+NORMAL (U"V. Skala (2005): \"A new approach to line and line segment clipping in homogeneous coordinates.\" "
+	"%%Visual Comput.% #21: 905\\--914.")
 MAN_END
 
 MAN_BEGIN (U"Slaney (1993)", U"djmw", 19980712)

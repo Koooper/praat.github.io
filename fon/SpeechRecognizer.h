@@ -27,84 +27,64 @@ struct whisper_vad_context;
 struct whisper_vad_segments;
 struct diarize_context;
 
-/*
-	Default Whisper model parameters.
-*/
-inline conststring32 theSpeechRecognizerDefaultModelName = U"ggml-base.bin";
-inline conststring32 theSpeechRecognizerDefaultLanguageName = U"Autodetect language";
-
-/*
-	Default Silero-VAD parameters.
-*/
-inline constexpr double theVadDefaultThreshold = 0.5;
-inline conststring32 theVadDefaultThresholdStr = U"0.5";   // for UI
-inline constexpr double theVadDefaultMinSpeechDuration = 0.25;
-inline conststring32 theVadDefaultMinSpeechDurationStr = U"0.25";   // for UI
-inline constexpr double theVadDefaultMinNonSpeechDuration = 0.1;
-inline conststring32 theVadDefaultMinNonSpeechDurationStr = U"0.1";   // for UI
-inline constexpr double theVadDefaultSpeechPad = 0.03;
-inline conststring32 theVadDefaultSpeechPadStr = U"0.03";   // for UI
-inline conststring32 theVadDefaultSpeechLabel = U"speech";   // for UI
-inline conststring32 theVadDefaultNonSpeechLabel = U"non-speech";   // for UI
-
 struct autoWhisperContext {
 	whisper_context *ptr;
 
-	autoWhisperContext (whisper_context * p = nullptr) : ptr(p) {}
+	autoWhisperContext (whisper_context *p = nullptr) : ptr(p) {}
 	~autoWhisperContext ();
 
 	autoWhisperContext (const autoWhisperContext&) = delete;
 	autoWhisperContext& operator= (const autoWhisperContext&) = delete;
 
-	autoWhisperContext (autoWhisperContext&& other) noexcept : ptr(other.ptr) {
+	autoWhisperContext (autoWhisperContext&& other) noexcept : ptr (other.ptr) {
 		other.ptr = nullptr;
 	}
 	autoWhisperContext& operator= (autoWhisperContext&& other) noexcept;
 
 	[[nodiscard]]
-	whisper_context * get () const { return ptr; }
+	whisper_context *get () const { return ptr; }
 };
 
 struct autoWhisperVadContext {
-	whisper_vad_context * ptr;
+	whisper_vad_context *ptr;
 
-	autoWhisperVadContext (whisper_vad_context * p = nullptr) : ptr (p) {}
+	autoWhisperVadContext (whisper_vad_context *p = nullptr) : ptr (p) {}
 	~autoWhisperVadContext ();
 
-	autoWhisperVadContext (const autoWhisperVadContext &) = delete;
-	autoWhisperVadContext & operator= (const autoWhisperVadContext &) = delete;
+	autoWhisperVadContext (const autoWhisperVadContext&) = delete;
+	autoWhisperVadContext& operator= (const autoWhisperVadContext&) = delete;
 
-	autoWhisperVadContext (autoWhisperVadContext && other) noexcept : ptr (other.ptr) {
+	autoWhisperVadContext (autoWhisperVadContext&& other) noexcept : ptr (other.ptr) {
 		other.ptr = nullptr;
 	}
-	autoWhisperVadContext & operator= (autoWhisperVadContext && other) noexcept;
+	autoWhisperVadContext& operator= (autoWhisperVadContext&& other) noexcept;
 
 	[[nodiscard]]
-	whisper_vad_context * get () const { return ptr; }
+	whisper_vad_context *get () const { return ptr; }
 };
 
 struct autoWhisperVadSegments {
-	whisper_vad_segments * ptr;
+	whisper_vad_segments *ptr;
 
-	autoWhisperVadSegments (whisper_vad_segments * p = nullptr) : ptr (p) {}
+	autoWhisperVadSegments (whisper_vad_segments *p = nullptr) : ptr (p) {}
 	~autoWhisperVadSegments ();
 
-	autoWhisperVadSegments (const autoWhisperVadSegments &) = delete;
-	autoWhisperVadSegments & operator= (const autoWhisperVadSegments &) = delete;
+	autoWhisperVadSegments (const autoWhisperVadSegments&) = delete;
+	autoWhisperVadSegments& operator= (const autoWhisperVadSegments&) = delete;
 
 	autoWhisperVadSegments (autoWhisperVadSegments && other) noexcept : ptr (other.ptr) {
 		other.ptr = nullptr;
 	}
-	autoWhisperVadSegments & operator= (autoWhisperVadSegments && other) noexcept;
+	autoWhisperVadSegments& operator= (autoWhisperVadSegments && other) noexcept;
 
 	[[nodiscard]]
-	whisper_vad_segments * get () const { return ptr; }
+	whisper_vad_segments *get () const { return ptr; }
 };
 
 struct autoDiarizeContext {
 	diarize_context *ptr;
 
-	autoDiarizeContext (diarize_context * p = nullptr) : ptr(p) {}
+	autoDiarizeContext (diarize_context *p = nullptr) : ptr(p) {}
 	~autoDiarizeContext ();
 
 	autoDiarizeContext (const autoDiarizeContext&) = delete;
@@ -116,38 +96,53 @@ struct autoDiarizeContext {
 	autoDiarizeContext& operator= (autoDiarizeContext&& other) noexcept;
 
 	[[nodiscard]]
-	diarize_context * get () const { return ptr; }
-};
-
-
-struct SileroVadParams {
-	double speechProbabilityThreshold = theVadDefaultThreshold;   // probability threshold to decide that sound is speech
-	double minSpeechDuration = theVadDefaultMinSpeechDuration;   // min duration of a speech segment
-	double minNonSpeechDuration = theVadDefaultMinNonSpeechDuration;   // min duration of a non-speech segment
-	double speechPad = theVadDefaultSpeechPad;   // padding added before and after each speech segment
+	diarize_context *get () const { return ptr; }
 };
 
 /*
-	This should be extended, and also store the default labels above.
+	Default parameter values for the UI.
 */
-struct DiarizationParams {
-	float segmentDuration = 10.0f;
-};
+namespace TranscriptionDefaults {
+	inline constexpr conststring32 modelName = U"ggml-base.bin";
+	inline constexpr conststring32 languageName = U"Autodetect language";
+	inline constexpr bool includeWords = true;
+	inline constexpr bool includeDiarization = false;
+	inline constexpr bool useVad = true;
+	inline const integer n_threads = MelderThread_getNumberOfProcessors () / 2;
+}
 
-struct WhisperSegment {
+namespace VadDefaults {
+	inline constexpr conststring32 speechThreshold = U"0.5";
+	inline constexpr conststring32 minNonSpeechDuration = U"0.1";
+	inline constexpr conststring32 minSpeechDuration = U"0.25";
+	inline constexpr conststring32 speechPad = U"0.0";
+	inline constexpr conststring32 nonSpeechLabel = U"";
+	inline constexpr conststring32 speechLabel = U"speech";
+}
+
+namespace DiarizationDefaults {
+	inline constexpr conststring32 maxNumSpeakers = U"2";
+	inline constexpr bool allowOverlap = true;
+	inline constexpr conststring32 nonSpeechLabel = U"";
+	inline constexpr conststring32 speechLabel = U"speech";
+	inline constexpr conststring32 clusterThreshold = U"0.7";
+	inline constexpr conststring32 segmentationStep = U"0.1";
+	inline const integer n_threads = MelderThread_getNumberOfProcessors () / 2;
+}
+
+struct SpeechSegment {
 	autostring32 text;
 	double tmin;
 	double tmax;
 };
 
 struct WhisperTranscription {
-	WhisperSegment fullTranscription;
-	autovector <WhisperSegment> words;
-	autovector <WhisperSegment> sentences;
-	autovector <autovector <WhisperSegment>> speakers;
+	SpeechSegment fullTranscription;
+	autovector <SpeechSegment> words;
+	autovector <SpeechSegment> sentences;
 };
 
-inline std::set<structSpeechRecognizer *> theLivingSpeechRecognizers;
+inline std::set <structSpeechRecognizer *> theLivingSpeechRecognizers;
 #include "SpeechRecognizer_def.h"
 
 /*
@@ -160,19 +155,38 @@ constSTRVEC theSpeechRecognizerLanguageNames ();
 	Class SpeechRecognizer functions.
 */
 autoSpeechRecognizer SpeechRecognizer_create (conststring32 modelName, conststring32 languageName);
-WhisperTranscription SpeechRecognizer_recognize (SpeechRecognizer me, constSound sound,
-		bool useVad, const SileroVadParams &sileroVadParams, bool diarize);
+WhisperTranscription SpeechRecognizer_recognize (constSpeechRecognizer me, constSound sound, bool useVad,
+		double speechProbabilityThreshold, double minNonSpeechDuration, double minSpeechDuration, double speechPad);
 
 /*
 	Silero-VAD functions.
 */
-autovector <WhisperSegment> doSileroVad (constSound sound, const SileroVadParams &sileroVadParams,
-		conststring32 nonSpeechLabel, conststring32 speechLabel);
+autovector <SpeechSegment> doSileroVad (constSound sound, double speechProbabilityThreshold, double minNonSpeechDuration,
+		double minSpeechDuration, double speechPad, conststring32 nonSpeechLabel, conststring32 speechLabel);
 
 /*
 	Diarization functions.
 */
-autovector <autovector <WhisperSegment>> doDiarization (constSound sound);
+/*
+	Run speaker diarization on Sound. Return a vector of timelines, one timeline per speaker.
+	Each timeline covers [sound->xmin, sound->xmax] as alternating silent/active intervals,
+	labeled `nonSpeechLabel` and `speechLabel` respectively.
+*/
+autovector <autovector <SpeechSegment>> doDiarization (constSound sound,
+	integer maxNumSpeakers, bool allowSpeakersOverlap,
+	double clusterThreshold, double segmentationStep,
+	conststring32 nonSpeechLabel, conststring32 speechLabel);
+
+/*
+	Preferences for AI settings (maximum number of threads for transcription & diarization).
+*/
+void SpeechRecognizer_preferences ();
+
+void SpeechRecognizer_setMaxNumberOfThreadsForTranscription (integer numberOfThreads);
+void SpeechRecognizer_setMaxNumberOfThreadsForDiarization (integer numberOfThreads);
+
+integer SpeechRecognizer_getMaxNumberOfThreadsForTranscription ();
+integer SpeechRecognizer_getMaxNumberOfThreadsForDiarization ();
 
 /* End of file SpeechRecognizer.h */
 #endif

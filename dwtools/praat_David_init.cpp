@@ -1,6 +1,6 @@
 /* praat_David_init.cpp
  *
- * Copyright (C) 1993-2025 David Weenink, 2015,2023-2026 Paul Boersma
+ * Copyright (C) 1993-2026 David Weenink, 2015-2026 Paul Boersma
  *
  * This code is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -125,6 +125,7 @@
 #include "TextGrid_extensions.h"
 #include "TextGridTierNavigator.h"
 #include "TextGridNavigator.h"
+#include "TIMITCorpus.h"
 #include "Vector_extensions.h"
 
 #include "Categories_and_Strings.h"
@@ -142,11 +143,13 @@
 #include "TableOfReal_and_SVD.h"
 #include "TextGrid_and_DurationTier.h"
 #include "TextGrid_and_PitchTier.h"
+#include "TIMITCorpus.h"
 #include "VowelEditor.h"
 
 #include "praat_TimeFrameSampled.h"
 #include "praat_Matrix.h"
 #include "praat_TableOfReal.h"
+#include "praat_TextGrid_init.h"
 #include "praat_uvafon_init.h"
 
 void praat_TableOfReal_init2 (ClassInfo klas);
@@ -1133,7 +1136,7 @@ DIRECT (CREATE_ONE__Covariances_to_CovarianceList) {
 			autoCovariance cov = Data_copy (me);
 			result -> addItem_move (cov.move());
 		}
-	CREATE_ONE_END (U"List_of_", Melder_integer (result -> size))
+	CREATE_ONE_END (U"List_of_", Melder_integer (result->size))
 }
 
 FORM (CONVERT_ONE_AND_ONE_TO_ONE__Covariance_TableOfReal_mahalanobis, U"Covariance & TableOfReal: To TableOfReal (mahalanobis)", U"Covariance & TableOfReal: To TableOfReal (mahalanobis)...") {
@@ -2399,7 +2402,7 @@ DIRECT (HELP__Index_help) {
 
 DIRECT (QUERY_ONE_FOR_INTEGER__Index_getNumberOfClasses) {
 	QUERY_ONE_FOR_INTEGER (Index)
-		const integer result = my classes -> size;
+		const integer result = my classes->size;
 	QUERY_ONE_FOR_INTEGER_END (U" (number of classes)")
 }
 
@@ -3503,37 +3506,37 @@ DIRECT (CONVERT_EACH_TO_ONE__LegendreSeries_to_Polynomial) {
 /********************* LongSound **************************************/
 
 FORM_READ (APPEND_ALL__LongSounds_appendToExistingSoundFile, U"LongSound: Append to existing sound file", 0, false) {
-	APPEND_ALL (Sampled)
+	APPEND_ALL (Sampled, U"append the selected LongSound object(s) to the existing sound file")
 		LongSounds_appendToExistingSoundFile (& list, file);
 	APPEND_ALL_END
 }
 
 FORM_SAVE (SAVE_TWO__LongSounds_saveAsStereoAiffFile, U"LongSound: Save as AIFF file", 0, U"aiff") {
-	SAVE_TWO (LongSound)
+	SAVE_TWO (LongSound, U"save the selected LongSound objects to the AIFF file")
 		LongSounds_writeToStereoAudioFile16 (me, you, Melder_AIFF, file);
 	SAVE_TWO_END
 }
 
 FORM_SAVE (SAVE_TWO__LongSounds_saveAsStereoAifcFile, U"LongSound: Save as AIFC file", 0, U"aifc") {
-	SAVE_TWO (LongSound)
+	SAVE_TWO (LongSound, U"save the selected LongSound objects to the AIFC file")
 		LongSounds_writeToStereoAudioFile16 (me, you, Melder_AIFC, file);
 	SAVE_TWO_END
 }
 
 FORM_SAVE (SAVE_TWO__LongSounds_saveAsStereoWavFile, U"LongSound: Save as WAV file", 0, U"wav") {
-	SAVE_TWO (LongSound)
+	SAVE_TWO (LongSound, U"save the selected LongSound objects to the WAV file")
 		LongSounds_writeToStereoAudioFile16 (me, you, Melder_WAV, file);
 	SAVE_TWO_END
 }
 
 FORM_SAVE (SAVE_TWO__LongSounds_saveAsStereoNextSunFile, U"LongSound: Save as NeXT/Sun file", 0, U"au") {
-	SAVE_TWO (LongSound)
+	SAVE_TWO (LongSound, U"save the selected LongSound objects to the NeXT/Sun file")
 		LongSounds_writeToStereoAudioFile16 (me, you, Melder_NEXT_SUN, file);
 	SAVE_TWO_END
 }
 
 FORM_SAVE (SAVE_TWO__LongSounds_saveAsStereoNistFile, U"LongSound: Save as NIST file", 0, U"nist") {
-	SAVE_TWO (LongSound)
+	SAVE_TWO (LongSound, U"save the selected LongSound objects to the NIST file")
 		LongSounds_writeToStereoAudioFile16 (me, you, Melder_NIST, file);
 	SAVE_TWO_END
 }
@@ -5516,7 +5519,7 @@ static void Sound_create_checkCommonFields (double startTime, double endTime, do
 }
 
 FORM_SAVE (SAVE__Sound_saveAsHighestQualityMP3File, U"Sound: Save as MP3 file", nullptr, U"mp3") {
-	SAVE_ONE (Sound)
+	SAVE_ONE (Sound, U"save the selected Sound object to the highest-quality MP3 file")
 		Sound_saveAsMP3File_VBR (me, file, 0.0);
 	SAVE_ONE_END
 }
@@ -5630,6 +5633,33 @@ DO
 		autoSound result = Sound_createShepardToneComplex (startTime, endTime, samplingFrequency, minimumFrequency,
 			numberOfComponents, frequencyChange, amplitudeRange_dB, octaveShiftFraction
 		);
+	CREATE_ONE_END (name)
+}
+
+FORM (CREATE_ONE__Sound_createAsSlepian0, U"Sound: Create as Slepian0", nullptr) {
+	WORD (name, U"Name", U"slepian0")
+	Sound_create_addCommonFields (startTime, endTime, samplingFrequency)
+	POSITIVE (halfBandwidth, U"Half Bandwidth (Hz)", U"150.0")
+	OK
+DO
+	CREATE_ONE
+		Sound_create_checkCommonFields (startTime, endTime, samplingFrequency);
+		double duration = endTime - startTime;
+		autoSound result = Sound_createSlepian (duration, samplingFrequency, halfBandwidth);
+	CREATE_ONE_END (name)
+}
+
+FORM (CREATE_ONE__Sound_createAsSlepians, U"Sound: Create as Slepians", nullptr) {
+	WORD (name, U"Name", U"slepians")
+	NATURAL (numberOfChannels, U"Number of channels", U"5")
+	Sound_create_addCommonFields (startTime, endTime, samplingFrequency)
+	POSITIVE (halfBandwidth, U"Half Bandwidth (Hz)", U"150.0")
+	OK
+DO
+	CREATE_ONE
+		Sound_create_checkCommonFields (startTime, endTime, samplingFrequency);
+		double duration = endTime - startTime;
+		autoSound result = Sound_createSlepians (numberOfChannels, duration, samplingFrequency, halfBandwidth);
 	CREATE_ONE_END (name)
 }
 
@@ -8677,7 +8707,7 @@ DIRECT (CREATION_WINDOW__VowelEditor_create) {
 
 static autoDaata cmuAudioFileRecognizer (integer nread, const char *header, MelderFile file) {
 	return nread < 12 || header [0] != 6 || header [1] != 0 ?
-	       autoSound () : Sound_readFromCmuAudioFile (file);
+		autoSound () : Sound_readFromCmuAudioFile (file);
 }
 
 static autoDaata oggFileRecognizer (integer nread, const char *header, MelderFile file) {
@@ -8701,6 +8731,14 @@ static autoDaata oggFileRecognizer (integer nread, const char *header, MelderFil
 		Leave rest of checking to libVorbis
 	*/
 	return Sound_readFromOggVorbisFile (file);
+}
+
+static autoDaata xlsxFileRecognizer (integer nread, const char *header, MelderFile file) {
+	if (nread < 5)
+		return autoDaata ();
+	if (header [0] == 0x50 && header [1] == 0x4B && header [2] == 0x03 && header [3] == 0x04)
+		return Table_readFromXLSXFile (file);
+	return autoDaata ();
 }
 
 void praat_CC_init (ClassInfo klas) {
@@ -9014,9 +9052,9 @@ void praat_David_generics_new_init () {
 void praat_David_init ();
 void praat_David_init () {
 
-	Data_recognizeFileType (TextGrid_TIMITLabelFileRecognizer);
 	Data_recognizeFileType (cmuAudioFileRecognizer);
 	Data_recognizeFileType (oggFileRecognizer);
+	Data_recognizeFileType (xlsxFileRecognizer);
 
 	Thing_recognizeClassesByName (classActivationList, classBarkFilter, classBarkSpectrogram,
 		classCategories, classCepstrum, classCCA,
@@ -9029,7 +9067,7 @@ void praat_David_init () {
 		classMelFilter, classMelSpectrogram, classNavigationContext,
 		classPatternList, classPCA, classRoots,
 		classSimpleString, classStringsIndex, classSpeechSynthesizer, classSPINET, classSSCP,
-		classSVD, classTextGridNavigator, classTextGridTierNavigator
+		classSVD, classTextGridNavigator, classTextGridTierNavigator, classTIMITCorpus
 	);
 
 	Thing_recognizeClassByOtherName (classExcitationList, U"Excitations");
@@ -9057,6 +9095,10 @@ void praat_David_init () {
 			CREATE_ONE__Sound_createAsGammaTone);   // alternative COMPATIBILITY <= 2016
 	praat_addMenuCommand (U"Objects", U"New", U"Create Sound as Shepard tone... || Create Sound from Shepard tone...", U"Create Sound as gammatone...", GuiMenu_DEPTH_1,
 			CREATE_ONE__Sound_createAsShepardTone);   // alternative COMPATIBILITY <= 2016
+	praat_addMenuCommand (U"Objects", U"New", U"Create Sound as Slepian0...", U"Create Sound as gammatone...", GuiMenu_DEPTH_1 | GuiMenu_HIDDEN,
+			CREATE_ONE__Sound_createAsSlepian0);
+	praat_addMenuCommand (U"Objects", U"New", U"Create Sound as Slepians...", U"Create Sound as gammatone...", GuiMenu_DEPTH_1 | GuiMenu_HIDDEN,
+			CREATE_ONE__Sound_createAsSlepians);
 	praat_addMenuCommand (U"Objects", U"New", U"Create Sound from VowelEditor...", U"Create Sound as Shepard tone...", GuiMenu_DEPTH_1 | GuiMenu_NO_API,
 			CREATION_WINDOW__VowelEditor_create);
 	praat_addMenuCommand (U"Objects", U"New", U"Create TextGridNavigator...", U"Create Corpus...", GuiMenu_HIDDEN,
@@ -9227,6 +9269,8 @@ void praat_David_init () {
 	praat_FunctionSeries_init (classChebyshevSeries);
 	praat_addAction1 (classChebyshevSeries, 0, U"To Polynomial", U"Analyse", 0,
 			CONVERT_EACH_TO_ONE__ChebyshevSeries_to_Polynomial);
+	
+	praat_init_Corpus (classTIMITCorpus);
 
 	praat_addAction1 (classCCA, 1, U"CCA help", nullptr, 0,
 			HELP__CCA_help);

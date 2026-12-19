@@ -1,6 +1,6 @@
 /* Sound_extensions.cpp
  *
- * Copyright (C) 1993-2023 David Weenink, 2017,2024,2025 Paul Boersma
+ * Copyright (C) 1993-2023 David Weenink, 2017,2024-2026 Paul Boersma
  *
  * This code is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -24,6 +24,7 @@
 #include "Sound_and_Spectrogram.h"
 #include "Sound_and_TextGrid_extensions.h"
 #include "Spectrogram_extensions.h"
+#include "SoundFrames.h"
 #include "Sound_to_Intensity.h"
 #include "Sound_to_Pitch.h"
 #include "Vector.h"
@@ -36,6 +37,7 @@
 #include "Ltas.h"
 #include "Manipulation.h"
 #include "NUMcomplex.h"
+#include "NUMlapack.h"
 #include "melder.h"
 #include "../external/vorbis/vorbis_codec.h"
 #include "../external/vorbis/vorbisfile.h"
@@ -812,12 +814,7 @@ autoSound Sound_createGaussian (double windowDuration, double samplingFrequency)
 	try {
 		autoSound me = Sound_createSimple (1, windowDuration, samplingFrequency);
 		VEC s = my z.row (1);
-		const double imid = 0.5 * (my nx + 1), edge = exp (-12.0);
-		for (integer i = 1; i <= my nx; i ++) {
-			const double phase = (i - imid) / my nx; // conforms to standard
-			// const double phase = (i - imid) / (my nx + 1); // behaviour <= 6.4.23
-			s [i] = (exp (-48.0 * phase * phase) - edge) / (1 - edge);
-		}
+		windowShape_into_VEC (kSound_windowShape::GAUSSIAN_2, my z [1]);
 		return me;
 	} catch (MelderError) {
 		Melder_throw (U"Sound not created from Gaussian function.");
@@ -827,9 +824,7 @@ autoSound Sound_createGaussian (double windowDuration, double samplingFrequency)
 autoSound Sound_createHamming (double windowDuration, double samplingFrequency) {
 	try {
 		autoSound me = Sound_createSimple (1, windowDuration, samplingFrequency);
-		const double p = NUM2pi / (my nx - 1);
-		for (integer i = 1; i <= my nx; i ++)
-			my z [1] [i] = 0.54 - 0.46 * cos ((i - 1) * p);
+		windowShape_into_VEC (kSound_windowShape::HAMMING, my z [1]);
 		return me;
 	} catch (MelderError) {
 		Melder_throw (U"Sound not created from Hamming function.");
@@ -837,7 +832,7 @@ autoSound Sound_createHamming (double windowDuration, double samplingFrequency) 
 }
 
 static autoSound Sound_create2 (double minimumTime, double maximumTime, double samplingFrequency) {
-	return Sound_create (1, minimumTime, maximumTime, Melder_iround ( (maximumTime - minimumTime) * samplingFrequency),
+	return Sound_create (1, minimumTime, maximumTime, Melder_iround ((maximumTime - minimumTime) * samplingFrequency),
 		1.0 / samplingFrequency, minimumTime + 0.5 / samplingFrequency);
 }
 
@@ -1724,6 +1719,11 @@ autoSound Sound_trimSilences (Sound me, double trimDuration, bool onlyAtStartAnd
 	try {
 		Melder_require (my ny == 1,
 			U"The sound should be a mono sound.");
+		/*
+			The following guards against removing *all* of the sound.
+		*/
+		Melder_require (trimLabel [0] != U'\0',
+			U"The trim label should not be empty.");
 
 		const conststring32 silentLabel = U"silent", soundingLabel = U"sounding";
 		const conststring32 copyLabel = U"";
@@ -1760,6 +1760,13 @@ autoSound Sound_trimSilences (Sound me, double trimDuration, bool onlyAtStartAnd
 			}
 		}
 		autoSound thee = Sound_IntervalTier_cutPartsMatchingLabel (me, itg.get(), trimLabel);
+		/*
+			As a silent sound will lead to an error about the loudest and softest part being only 0 dB apart,
+			the following assertion will normally not fire.
+			However, this assumption is *brittle* and should be checked,
+			because otherwise we may end up with a sound with duration 0.0 and without samples.
+		*/
+		Melder_assert (thy nx > 0);
 		if (out_tg) {
 			TextGrid_addTier_copy (tg.get(), itg.get());
 			*out_tg = tg.move();
@@ -2692,97 +2699,28 @@ void Sound_saveAsMP3File_VBR (Sound me, MelderFile file, double inverseQuality) 
 	}
 }
 
-void windowShape_into_VEC (kSound_windowShape windowShape, VEC inout_window) {
-	const integer size = inout_window.size;
-	const double imid = 0.5 * (double) (size + 1);
-	double edge, onebyedge, factor;
-	switch (windowShape) {
-		case kSound_windowShape::RECTANGULAR:
-			inout_window  <<=  1.0;
-			break; 
-		case kSound_windowShape::TRIANGULAR:	// "Bartlett"
-			for (integer i = 1; i <= size; i ++) {
-				const double phase = (double) (i - 0.5) / size;
-				inout_window [i] = 1.0 - fabs ((2.0 * phase - 1.0));
-			}
-			break;
-		case kSound_windowShape::PARABOLIC:		// "Welch"
-			for (integer i = 1; i <= size; i ++) { 
-				const double phase = (double) (i - 0.5) / size;
-				inout_window [i] = 1.0 - (2.0 * phase - 1.0) * (2.0 * phase - 1.0);
-			}
-			break;
-		case kSound_windowShape::HANNING:
-			for (integer i = 1; i <= size; i ++) {
-				const double phase = (double) (i - 0.5) / size;
-				inout_window [i] = 0.5 * (1.0 - cos (NUM2pi * phase));
-			}
-			break;
-		case kSound_windowShape::HAMMING:
-			for (integer i = 1; i <= size; i ++) { 
-				const double phase = (double) (i - 0.5) / size;
-				inout_window [i] = 0.54 - 0.46 * cos (NUM2pi * phase);
-			}
-			break;
-		case kSound_windowShape::GAUSSIAN_1:
-			edge = exp (-3.0);
-			onebyedge = 1.0 / (1.0 - edge);   // -0.5..+0.5
-			for (integer i = 1; i <= size; i ++) {
-				const double phase = ((double) i - imid) / size;
-				inout_window [i] = (exp (-12.0 * phase * phase) - edge) * onebyedge;
-			}
-			break;
-		case kSound_windowShape::GAUSSIAN_2:
-			edge = exp (-12.0);
-			onebyedge = 1.0 / (1.0 - edge);
-			for (integer i = 1; i <= size; i ++) {
-				const double phase = ((double) i - imid) / size;
-				inout_window [i] = (exp (-48.0 * phase * phase) - edge) * onebyedge;
-			}
-			break;
-		case kSound_windowShape::GAUSSIAN_3:
-			edge = exp (-27.0);
-			onebyedge = 1.0 / (1.0 - edge);
-			for (integer i = 1; i <= size; i ++) {
-				const double phase = ((double) i - imid) / size;
-				inout_window [i] = (exp (-108.0 * phase * phase) - edge) * onebyedge;
-			}
-			break;
-		case kSound_windowShape::GAUSSIAN_4:
-			edge = exp (-48.0);
-			onebyedge = 1.0 / (1.0 - edge);
-			for (integer i = 1; i <= size; i ++) { 
-				const double phase = ((double) i - imid) / size;
-				inout_window [i] = (exp (-192.0 * phase * phase) - edge) * onebyedge; 
-			}
-			break;
-		case kSound_windowShape::GAUSSIAN_5:
-			edge = exp (-75.0);
-			onebyedge = 1.0 / (1.0 - edge);
-			for (integer i = 1; i <= size; i ++) {
-				const double phase = ((double) i - imid) / size;
-				inout_window [i] = (exp (-300.0 * phase * phase) - edge) * onebyedge;
-			}
-			break;
-		case kSound_windowShape::KAISER_1:
-			factor = 1.0 / NUMbessel_i0_f (NUM2pi);
-			for (integer i = 1; i <= size; i ++) {
-				const double phase = 2.0 * ((double) i - imid) / size;   // -1..+1
-				const double root = 1.0 - phase * phase;
-				inout_window [i] = ( root <= 0.0 ? 0.0 : factor * NUMbessel_i0_f (NUM2pi * sqrt (root)) );
-			}
-			break;
-		case kSound_windowShape::KAISER_2:
-			factor = 1.0 / NUMbessel_i0_f (NUM2pi * NUMpi + 0.5);
-			for (integer i = 1; i <= size; i ++) {
-				const double phase = 2.0 * ((double) i - imid) / size;   // -1..+1
-				const double root = 1.0 - phase * phase;
-				inout_window [i] = ( root <= 0.0 ? 0.0 : factor * NUMbessel_i0_f ((NUM2pi * NUMpi + 0.5) * sqrt (root)) ); 
-			}
-			break;
-		default:
-			inout_window  <<=  1.0;
+autoSound Sound_createSlepian (double windowDuration, double samplingFrequency, double halfBandwidth) {
+	try {
+		autoSound me = Sound_createSimple (1, windowDuration, samplingFrequency);
+		autoVEC slepian = VEC_firstSlepianWindow (my nx, samplingFrequency, halfBandwidth);
+		my z.row (1)  <<=  slepian.all();
+		return me;
+	} catch (MelderError) {
+		Melder_throw (U"Sound not created from Slepian function.");
 	}
+}
+
+autoSound Sound_createSlepians (integer number, double windowDuration, double samplingFrequency, double halfBandwidth) {
+	try {
+		
+		autoSound me = Sound_createSimple (number, windowDuration, samplingFrequency);
+		const double normalizedSpectralWidth = halfBandwidth / samplingFrequency;
+		autoEigen eigen = getDiscreteProlateSpheroidalSequences (my nx, normalizedSpectralWidth, number);
+		my z.all()  <<=  eigen -> eigenvectors.all();
+		return me;
+	} catch (MelderError) {
+		Melder_throw (U"Sound not created from Slepian functions.");
+	}	
 }
 
 autoSound Sound_resampleAndOrPreemphasize (constSound me, double maximumFrequency, integer depth, double preEmphasisFrequency) {

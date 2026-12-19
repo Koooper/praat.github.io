@@ -1,3 +1,6 @@
+# src/test/fon/ASR.praat
+# Paul Boersma, 27 June 2026
+
 modelsFolder$ = preferencesDirectory$ + "/models"
 if not folderExists (modelsFolder$)
 	exitScript ()
@@ -15,7 +18,9 @@ selectObject: "Sound example", "TextGrid example"
 # TODO: warnings.
 # TODO: exit without error  ; document at exitScript!
 #
-Transcribe interval: 1, 1, "yes", "no", "yes", 0.5, 0.1, 0.25, 0.03, "ggml-base.bin", "Autodetect language"
+Transcribe interval: 1, 1, "ggml-base.bin", "Autodetect language", "yes",
+... "yes", 0.5, 0.1, 0.25, 0.03,
+... "no", 2, "yes", 0.7, 0.1
 selectObject: "TextGrid example"
 text$ = Get label of interval: 1, 1
 writeInfoLine: text$

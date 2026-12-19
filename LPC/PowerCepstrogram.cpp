@@ -196,6 +196,51 @@ static autoMatrix PowerCepstrogram_to_Matrix_CPP (PowerCepstrogram me, bool tren
 	}
 }
 
+autoCPP PowerCepstrogram_to_CPP (PowerCepstrogram me, double pitchFloor, double pitchCeiling,
+	kVector_peakInterpolation peakInterpolationType, double qminFit, double qmaxFit,
+	kCepstrum_trendType lineType, kCepstrum_trendFit fitMethod)
+{
+	try {
+		autoMatrix mat = PowerCepstrogram_to_Matrix_CPP (me, false, pitchFloor, pitchCeiling,
+			0.05, peakInterpolationType, qminFit, qmaxFit, lineType, fitMethod);
+		autoCPP thee = CPP_create (my xmin, my xmax, my nx, my dx, my x1);
+		for (integer iframe = 1; iframe <= my nx; iframe ++)
+			thy z[1] [iframe] = mat -> z [6][iframe];
+		return thee;
+	} catch (MelderError) {
+		Melder_throw (me, U"no CPP created.");
+	}
+}
+
+autoTable PowerCepstrogram_to_Table_peakProminence (PowerCepstrogram me, double pitchFloor,
+	double pitchCeiling, double deltaF0, kVector_peakInterpolation peakInterpolationType,
+	double qminFit, double qmaxFit, kCepstrum_trendType lineType, kCepstrum_trendFit fitMethod)
+{
+	/*
+		The table of 6.0.48's "To Table (peak prominence)..." (Cepstrogram.cpp:158-177).
+	*/
+	try {
+		static const conststring32 colNames [] = { U"time", U"quefrency", U"cpp", U"f0", U"rnr"};
+		autoTable thee = Table_createWithColumnNames (my nx, ARRAY_TO_STRVEC (colNames));
+		autoPowerCepstrum him = PowerCepstrum_create (my ymax, my ny);
+		for (integer iframe = 1; iframe <= my nx; iframe ++) {
+			his z.row (1)  <<=  my z.column (iframe);
+			double qpeak;
+			const double cpp = PowerCepstrum_getPeakProminence (him.get(), pitchFloor, pitchCeiling,
+				peakInterpolationType, qminFit, qmaxFit, lineType, fitMethod, qpeak);
+			const double rnr = PowerCepstrum_getRNR (him.get(), pitchFloor, pitchCeiling, deltaF0);
+			Table_setNumericValue (thee.get(), iframe, 1, Sampled_indexToX (me, iframe));
+			Table_setNumericValue (thee.get(), iframe, 2, qpeak);
+			Table_setNumericValue (thee.get(), iframe, 3, cpp);
+			Table_setNumericValue (thee.get(), iframe, 4, 1.0 / qpeak);
+			Table_setNumericValue (thee.get(), iframe, 5, rnr);
+		}
+		return thee;
+	} catch (MelderError) {
+		Melder_throw (me, U": no Table with peak prominences created.");
+	}
+}
+
 autoTable PowerCepstrogram_to_Table_CPP (PowerCepstrogram me, bool includeFrameNumber, bool includeTime,
 	integer numberOfTimeDecimals, integer numberOfCPPdecimals, bool includePeakQuefrency, integer numberOfQuefrencyDecimals,
 	double pitchFloor, double pitchCeiling, double deltaF0, kVector_peakInterpolation peakInterpolationType, double qminFit, double qmaxFit, kCepstrum_trendType lineType, kCepstrum_trendFit fitMethod) {
@@ -367,7 +412,7 @@ static autoPowerCepstrogram PowerCepstrogram_smoothGaussian (PowerCepstrogram me
 }
 
 autoPowerCepstrogram PowerCepstrogram_smooth (PowerCepstrogram me, double timeAveragingWindow, double quefrencyAveragingWindow) {
-	if (Melder_debug == -4)
+	if (PowerCepstrum_getCPPcompatibility () == kCepstrum_CPPcompatibility::PRAAT_6_0_48)
 		return PowerCepstrogram_smoothRectangular_old (me, timeAveragingWindow, quefrencyAveragingWindow);
 	else if (Melder_debug == -5)
 		return PowerCepstrogram_smoothGaussian (me, timeAveragingWindow, quefrencyAveragingWindow);
