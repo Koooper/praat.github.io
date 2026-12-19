@@ -1,0 +1,127 @@
+name: WASM build and upstream sync
+on:
+  push:
+    branches: [master, wasm]
+  pull_request:
+    branches: [master]
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      sync:
+        type: boolean
+        description: Test upstream and propose a merge into master
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: wasm-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      upstream: ${{ steps.merge.outputs.upstream }}
+      tree: ${{ steps.merge.outputs.tree }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge official master in a disposable checkout
+        id: merge
+        if: github.ref == 'refs/heads/master' && (github.event_name == 'schedule' || inputs.sync)
+        run: |
+          git fetch --no-tags https://github.com/praat/praat.github.io.git refs/heads/master
+          sha=$(git rev-parse FETCH_HEAD)
+          if git merge-base --is-ancestor "$sha" HEAD; then
+            echo "Already includes $sha" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git -c user.name=CI -c user.email=ci@example.invalid merge --no-commit --no-ff "$sha"
+          echo "upstream=$sha" >> "$GITHUB_OUTPUT"
+          echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 4.0.23
+      - name: Build fresh WASM and run JS suites
+        run: |
+          node wasm/sync-version.mjs
+          node wasm/sync-version.mjs --check
+          make -f Makefile.wasm -j4
+          npm --prefix wasm test
+          node wasm/test_comprehensive.mjs
+          test "$(stat -c%s wasm/dist/praat.wasm)" -le 26214400
+      - name: Compile native Praat separately and compare numerical results
+        run: |
+          mkdir "$RUNNER_TEMP/native"
+          git archive "$(git write-tree)" | tar -x -C "$RUNNER_TEMP/native"
+          make -C "$RUNNER_TEMP/native" -j4 PRAAT_AUDIO=none PRAAT_GRAPHICS=barren \
+            CXXFLAGS="-std=c++17 -DUNIX -Dlinux -D_FILE_OFFSET_BITS=64 -DNO_GRAPHICS -O0 -pthread" \
+            CFLAGS="-std=gnu99 -DUNIX -Dlinux -D_FILE_OFFSET_BITS=64 -DNO_GRAPHICS -O0 -pthread"
+          node wasm/test-parity.mjs "$RUNNER_TEMP/native/praat_barren"
+      - name: Verify both browser interfaces in Chrome
+        run: bash wasm/check-web.sh
+      - name: Bundle tested engine
+        run: |
+          cd wasm
+          npm pack --pack-destination "$RUNNER_TEMP"
+          sha256sum dist/praat.* > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: praat-wasm
+          path: |
+            wasm/dist/praat.*
+            wasm/SHA256SUMS
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-package
+          path: ${{ runner.temp }}/*.tgz
+          if-no-files-found: error
+
+  propose:
+    needs: verify
+    if: github.repository == 'Koooper/praat.github.io' && github.ref == 'refs/heads/master' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.verify.outputs.upstream != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Propose only the verified tree, without executing upstream code
+        env:
+          SHA: ${{ needs.verify.outputs.upstream }}
+          TREE: ${{ needs.verify.outputs.tree }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ && "$TREE" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git ls-remote origin refs/heads/master | cut -f1)" = "$GITHUB_SHA"
+          git fetch --no-tags https://github.com/praat/praat.github.io.git refs/heads/master
+          git merge-base --is-ancestor "$SHA" FETCH_HEAD
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git merge --no-ff --no-commit "$SHA"
+          test "$(git write-tree)" = "$TREE"
+          git commit -m "Merge Praat upstream $SHA"
+          branch="sync/praat-$SHA"
+          if ! git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then
+            git push origin "HEAD:refs/heads/$branch"
+          else
+            git fetch origin "refs/heads/$branch"
+            test "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$TREE"
+          fi
+          echo "[Review tested update](https://github.com/$GITHUB_REPOSITORY/compare/master...$branch)" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$(gh pr list --repo "$GITHUB_REPOSITORY" --base master --head "$branch" --json number --jq '.[].number')" ]; then
+            gh pr create --repo "$GITHUB_REPOSITORY" --base master --head "$branch" \
+              --title "Sync Praat upstream ${SHA:0:10}" \
+              --body "Verified native/WASM parity and browser checks in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Review before merging." \
+              || echo "::warning::Could not open PR. See the comparison in the run summary and check Actions permissions."
+          fi

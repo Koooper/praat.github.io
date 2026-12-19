@@ -9,6 +9,7 @@
  */
 
 #include "../sys/praat.h"
+#include "../main/main_Praat.h"
 #include "../sys/ManPages.h"
 #include "../fon/praat_uvafon_init.h"
 #include "../sys/praat_script.h"
@@ -31,6 +32,14 @@ void wasm_praatlib_init () {
 	if (g_initialized)
 		return;
 	praatlib_init ();
+	Melder_setAppVersion (U"" stringize (PRAAT_VERSION_STR), PRAAT_VERSION_NUM);
+	Melder_setAppDate (PRAAT_YEAR, PRAAT_MONTH, PRAAT_DAY);
+	// This build has only an isolated in-memory filesystem, no host mounts.
+	Melder_setTrustProc ([] (void *interpreter, conststring32 action) {
+		if (str32nequ (action, U"save ", 5) || str32nequ (action, U"append ", 7))
+			return;
+		MelderTrust::_defaultProc (interpreter, action);
+	});
 	/*
 		praatlib_init does not call MelderConsole_init(), so Melder_stdout
 		and Melder_stderr are null. We need them for script output.

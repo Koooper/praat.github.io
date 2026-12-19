@@ -1,3 +1,19 @@
+# Praat WASM for Praat Web
+
+This fork maintains the WebAssembly engine for [Praat Web](https://github.com/Koooper/praat-web). It combines [the original WASM port](https://github.com/reynoldsnlp/praat.github.io/tree/wasm) with [official Praat development](https://github.com/praat/praat.github.io). See [the WASM guide](wasm/README.md) and [CI](../../actions/workflows/wasm.yml).
+
+The integration branch is **master**. The initial update includes development commit 2b019f513cf571d8115ffe1c52441c2eac5cbadf (7.0.04beta1). The wasm branch preserves the initial integration for existing users. Use master for subsequent updates. Do not use GitHub's generic Sync fork button to replace these changes.
+
+## How updates work
+
+The WASM workflow runs on pushes, pull requests, manual dispatch and Mondays at 06:23 UTC. A scheduled or manually requested sync fetches the official master branch, merges in a disposable checkout and builds the result. It checks the JavaScript API, native versus WASM output, the Pages file limit and both web UIs in Chrome. After a successful check, a separate job reproduces and verifies the Git tree before proposing a branch and pull request **in this fork**. Conflicts and failures require manual review. Nothing is auto-merged, deployed or published to npm.
+
+On a new fork, enable GitHub Actions under Actions and allow pull request creation under Settings → Actions → General if desired. If PR creation is disabled, use the comparison link in the job summary. The workflow does not need a personal access token. Run the workflow manually after enabling to check the initial build.
+
+Download the tested JS/WASM pair or Node tarball from a successful workflow run. Build products are ignored by Git. Version metadata is regenerated from main/main_Praat.h at build time. The package is private to prevent accidental publication. The pinned web compatibility check adapts a minimum-size assumption in the older site's packager only in its temporary checkout. Integrating this engine into the deployed website is a separate release decision.
+
+---
+
 # Praat: doing phonetics by computer
 
 Welcome to Praat! Praat is a speech analysis tool used for doing phonetics by computer.

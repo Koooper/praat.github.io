@@ -12,14 +12,18 @@ Praat phonetic analysis library compiled to WebAssembly.
 
 ## Installation
 
+Use a local tarball from the Node package artifact or run npm pack in wasm after compiling. The example uses the initial development build. The public unscoped npm package points to a different engine.
+
+This is the headless core. PortAudio, eSpeak and Whisper are stubbed. Use trusted scripts and an isolated module with no host filesystem mounts. The WASM trust callback permits save and append requests to the in-memory filesystem. Other trust prompts retain the Praat default. Script version queries identify the native Praat version, independently of the wrapper package number.
+
 ```bash
-npm install praat-wasm
+npm install ./koooper-praat-wasm-7.0.401-beta1.tgz
 ```
 
 ## Quick Start (Direct API)
 
 ```js
-import { createPraatWasm } from 'praat-wasm'
+import { createPraatWasm } from '@koooper/praat-wasm'
 
 const praat = await createPraatWasm()
 
@@ -40,7 +44,7 @@ console.log(pitch.type, duration)
 ## Load Audio from ArrayBuffer
 
 ```js
-import { createPraatWasm } from 'praat-wasm'
+import { createPraatWasm } from '@koooper/praat-wasm'
 
 const praat = await createPraatWasm()
 const audioBytes = await fetch('/example.wav').then(r => r.arrayBuffer())
@@ -54,7 +58,7 @@ console.log(sampleRate)
 ## TextGrid Example
 
 ```js
-import { createPraatWasm } from 'praat-wasm'
+import { createPraatWasm } from '@koooper/praat-wasm'
 
 const praat = await createPraatWasm()
 
@@ -75,7 +79,7 @@ console.log(text)
 Use the worker client to run Praat operations off the main thread.
 
 ```js
-import { createPraatWorker } from 'praat-wasm/worker-client'
+import { createPraatWorker } from '@koooper/praat-wasm/worker-client'
 
 // In your app, provide a same-origin URL to worker.mjs.
 const worker = await createPraatWorker(new URL('/worker.mjs', window.location.origin))
@@ -86,21 +90,7 @@ console.log(value.trim()) // 42
 worker.destroy()
 ```
 
-### Important Browser Note
-
-`Worker()` requires a same-origin script URL. If you load the worker module from a CDN,
-create a same-origin bootstrap blob that imports the CDN module:
-
-```js
-import { createPraatWorker } from 'https://cdn.jsdelivr.net/npm/praat-wasm@6.4.6201/js/worker-client.mjs'
-
-const workerModuleUrl = 'https://cdn.jsdelivr.net/npm/praat-wasm@6.4.6201/js/worker.mjs'
-const bootstrapSource = `import ${JSON.stringify(workerModuleUrl)}\n`
-const bootstrapUrl = URL.createObjectURL(new Blob([bootstrapSource], { type: 'text/javascript' }))
-
-const worker = await createPraatWorker(bootstrapUrl)
-URL.revokeObjectURL(bootstrapUrl)
-```
+Use same-origin URLs for the worker and its WASM file.
 
 ## API Surface (High Level)
 
@@ -124,13 +114,17 @@ See type declarations in `js/praat-wasm.d.ts` for complete method signatures.
 
 ## Build and Test (Repository)
 
-From the repository root:
+Use a fresh checkout with Emscripten 4.0.23 activated and Node 24. Run native and WASM builds in separate trees to avoid mixing object files. From the repository root:
 
 ```bash
-make -f Makefile.wasm
+node wasm/sync-version.mjs
+make -f Makefile.wasm -j4
 node wasm/test_smoke.mjs
 node wasm/test_wrapper.mjs
 node wasm/test_classes.mjs
+node wasm/test_comprehensive.mjs
+# Given a separate, same-revision native build:
+node wasm/test-parity.mjs /path/to/praat_barren
 ```
 
 Browser integration tests:

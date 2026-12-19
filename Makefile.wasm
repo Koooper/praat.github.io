@@ -1,14 +1,11 @@
 # Makefile for praat-wasm
 # Builds the Praat library as a WebAssembly module using Emscripten
 #
-# Usage:
-#   cp makefiles/makefile.defs.wasm makefile.defs
-#   make -f Makefile.wasm
-#
-# Or use the convenience target in the top-level Makefile:
-#   make wasm
+# Run make -f Makefile.wasm -j4 in a fresh checkout with Emscripten 4.0.23.
 
-include makefile.defs
+include makefiles/makefile.defs.wasm
+export CC CXX AR RANLIB CFLAGS CXXFLAGS
+external/xlsxio/libxlsxio.a: export CPPFLAGS += -I ../zlib
 
 .PHONY: all clean all-external-wasm all-self-wasm
 
@@ -29,7 +26,7 @@ EXTERNAL_LIBS = \
 	external/gsl/libgsl.a \
 	external/num/libnum.a \
 	external/vorbis/libvorbis.a \
-	external/opusfile/libopusfile.a
+	external/opusfile/libopusfile.a external/blake3/libblake3.a external/xlsxio/libxlsxio.a external/expat/libexpat.a external/zlib/libzlib.a
 
 # WASM binding source
 WASM_BINDING_SRC = wasm/wasm_main.cpp
@@ -52,36 +49,13 @@ WASM_CPPFLAGS = -I kar -I melder -I sys -I dwsys -I stat -I fon -I foned -I dwto
 	-I external/vorbis -I external/opusfile -I external/lame -I external/num \
 	-I external/whispercpp
 
-all: all-external-wasm all-self-wasm $(WASM_OBJS) link-wasm
+all: link-wasm
 
-all-external-wasm:
-	$(MAKE) -C external/clapack
-	$(MAKE) -C external/gsl
-	$(MAKE) -C external/glpk
-	$(MAKE) -C external/lame
-	$(MAKE) -C external/mp3
-	$(MAKE) -C external/num
-	$(MAKE) -C external/flac
-	$(MAKE) -C external/vorbis
-	$(MAKE) -C external/opusfile
+.PHONY: $(sort $(PRAAT_LIBS) $(EXTERNAL_LIBS))
+$(sort $(PRAAT_LIBS) $(EXTERNAL_LIBS)):
+	$(MAKE) -C $(@D) all
 
-all-self-wasm:
-	$(MAKE) -C kar
-	$(MAKE) -C melder
-	$(MAKE) -C sys
-	$(MAKE) -C dwsys
-	$(MAKE) -C stat
-	$(MAKE) -C fon
-	$(MAKE) -C foned
-	$(MAKE) -C dwtools
-	$(MAKE) -C LPC
-	$(MAKE) -C EEG
-	$(MAKE) -C sensors
-	$(MAKE) -C gram
-	$(MAKE) -C FFNet
-	$(MAKE) -C artsynth
-
-$(WASM_BINDING_OBJ): $(WASM_BINDING_SRC)
+$(WASM_BINDING_OBJ): $(WASM_BINDING_SRC) main/main_Praat.h
 	$(CXX) $(CXXFLAGS) $(WASM_CPPFLAGS) --bind -c $< -o $@
 
 $(WASM_PA_STUBS_OBJ): $(WASM_PA_STUBS_SRC)
@@ -96,29 +70,5 @@ link-wasm: $(PRAAT_LIBS) $(EXTERNAL_LIBS) $(WASM_OBJS)
 		$(PRAAT_LIBS) $(EXTERNAL_LIBS) $(LIBS)
 
 clean:
-	$(RM) $(WASM_OBJS)
-	$(RM) -r $(WASM_OUT_DIR)/*
-	$(MAKE) -C external/clapack clean
-	$(MAKE) -C external/gsl clean
-	$(MAKE) -C external/glpk clean
-	$(MAKE) -C external/lame clean
-	$(MAKE) -C external/mp3 clean
-	$(MAKE) -C external/num clean
-	$(MAKE) -C external/flac clean
-	$(MAKE) -C external/vorbis clean
-	$(MAKE) -C external/opusfile clean
-	$(MAKE) -C kar clean
-	$(MAKE) -C melder clean
-	$(MAKE) -C sys clean
-	$(MAKE) -C dwsys clean
-	$(MAKE) -C stat clean
-	$(MAKE) -C fon clean
-	$(MAKE) -C foned clean
-	$(MAKE) -C dwtools clean
-	$(MAKE) -C LPC clean
-	$(MAKE) -C EEG clean
-	$(MAKE) -C sensors clean
-	$(MAKE) -C gram clean
-	$(MAKE) -C FFNet clean
-	$(MAKE) -C artsynth clean
-	$(MAKE) -C main clean
+	$(RM) $(WASM_OBJS) $(WASM_OUT_DIR)/praat.mjs $(WASM_OUT_DIR)/praat.wasm
+	for dir in $(sort $(dir $(PRAAT_LIBS) $(EXTERNAL_LIBS))); do $(MAKE) -C $$dir clean || exit; done

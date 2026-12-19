@@ -1,6 +1,6 @@
 {
-  "name": "praat-wasm",
-  "version": "6.4.6201",
+  "name": "@koooper/praat-wasm",
+  "version": "7.0.401-beta1",
   "description": "Praat phonetic analysis library compiled to WebAssembly. Full-featured JS API modeled after Parselmouth.",
   "license": "GPL-3.0-or-later",
   "type": "module",
@@ -50,9 +50,9 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/reynoldsnlp/praat.github.io.git"
+    "url": "git+https://github.com/Koooper/praat.github.io.git"
   },
-  "homepage": "https://github.com/reynoldsnlp/praat.github.io#praat-wasm",
+  "homepage": "https://github.com/Koooper/praat.github.io/tree/master/wasm",
   "scripts": {
     "build": "make -f ../Makefile.wasm -C ..",
     "clean": "make -f ../Makefile.wasm -C .. clean",
@@ -66,8 +66,5 @@
   "engines": {
     "node": ">=18.0.0"
   },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
-  }
+  "private": true
 }

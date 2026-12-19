@@ -21,12 +21,12 @@ const root = resolve(__dirname, '..');
 
 // Parse Praat version from main/main_Praat.h
 const praatH = readFileSync(resolve(root, 'main/main_Praat.h'), 'utf8');
-const match = praatH.match(/#define\s+PRAAT_VERSION_STR\s+(\d+)\.(\d+)\.(\d+)/);
+const match = praatH.match(/#define\s+PRAAT_VERSION_STR\s+(\d+)\.(\d+)(?:\.(\d+))?([a-zA-Z][a-zA-Z0-9.-]*)?\s*$/m);
 if (!match) {
   console.error('ERROR: Could not parse PRAAT_VERSION_STR from main/main_Praat.h');
   process.exit(1);
 }
-const [, major, minor, patch] = match;
+const [, major, minor, patch = "0", suffix] = match;
 
 // Parse JS revision
 const revPath = resolve(__dirname, 'JS_REVISION');
@@ -49,7 +49,7 @@ if (process.argv.includes('--bump')) {
 
 // Compute npm version
 const npmPatch = parseInt(patch, 10) * 100 + jsRev;
-const npmVersion = `${major}.${minor}.${npmPatch}`;
+const npmVersion = [major, minor, npmPatch].join(".") + (suffix ? "-" + suffix : "");
 
 // Read package.json
 const pkgPath = resolve(__dirname, 'package.json');

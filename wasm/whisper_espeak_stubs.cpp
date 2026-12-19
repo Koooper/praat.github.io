@@ -199,8 +199,8 @@ struct diarize_context * diarize_init_from_memory (
 	return nullptr;
 }
 
-struct diarize_params diarize_default_params () {
-	struct diarize_params p;
+struct diarize_full_params diarize_default_params () {
+	struct diarize_full_params p;
 	memset (&p, 0, sizeof (p));
 	return p;
 }
@@ -209,7 +209,7 @@ void diarize_free (struct diarize_context *ctx) {
 	(void) ctx;
 }
 
-void diarize_full (struct diarize_context *ctx, struct diarize_params params,
+void diarize_full (struct diarize_context *ctx, struct diarize_full_params params,
 	const float *samples, int n_samples)
 {
 	(void) ctx; (void) params; (void) samples; (void) n_samples;
@@ -346,3 +346,12 @@ espeak_ng_STATUS DoVoiceChange (voice_t *v) {
 	(void) v;
 	return ENS_OK;
 }
+
+// The core WASM build has no GGML backend and therefore no tracked allocations.
+#include "../external/whispercpp/ggml-memory-pool.h"
+GgmlMemoryPool theGgmlMemoryPool;
+size_t GgmlMemoryPool::n_allocations () const { return 0; }
+size_t GgmlMemoryPool::sizeInBytes () const { return 0; }
+void GgmlMemoryPool::clear () {}
+int64_t whisper_full_get_segment_t0 (whisper_context *, int) { return 0; }
+int64_t whisper_full_get_segment_t1 (whisper_context *, int) { return 0; }
