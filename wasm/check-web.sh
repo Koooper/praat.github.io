@@ -4,16 +4,15 @@ set -euo pipefail
 root=$PWD
 web=$(mktemp -d)
 git -C "$web" init -q
-git -C "$web" fetch -q --depth=1 https://github.com/Koooper/praat-web.git 5c0277229d82c921eeea8f69b207b5f80e77f71e
+git -C "$web" fetch -q --depth=1 https://github.com/Koooper/praat-web.git f35e58f40cc98fcdd7f1bad5e437f9c1f44c8743
 git -C "$web" checkout -q FETCH_HEAD
 cd "$web"
 for target in work studio/work; do
   cp "$root"/wasm/dist/praat.{wasm,mjs} "$target/package/dist/"
 done
-# This consumer originally assumed an embedded engine of at least 32 MB.
-# Keep the exact binary-content check and accept smaller WASM builds.
-sed -i 's/end-start<32000000/end<=start/' work/pages.cjs
 npm ci --ignore-scripts
 npm run build
+# Use the exact same generated vowel in native Praat and both WASM tracking modes.
+node work/test-fasttrack-parity.mjs "$RUNNER_TEMP/native/praat_barren"
 npm test
 npm run test:studio
