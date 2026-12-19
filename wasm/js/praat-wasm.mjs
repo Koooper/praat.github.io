@@ -20,13 +20,14 @@ export { Sound, Pitch, Formant, Intensity, Harmonicity, Spectrum, Spectrogram,
  * Package version (Praat patch × 100 + JS revision).
  * @type {string}
  */
-export const version = '7.0.401-beta1'
+export const version = '7.0.402-beta1'
 
 /**
  * @typedef {Object} PraatWasmInstance
  * @property {function(string): string} run - Execute a Praat script, return Info window contents.
  * @property {function(PraatObject|PraatObject[]|string, ...any): *} call - Execute a Praat command.
  * @property {function(): PraatObject[]} list - List all objects.
+ * @property {function(): import('./praat-wasm').CommandRegistry} commandRegistry - Native selection actions and parameter definitions.
  * @property {function(number): void} select - Select an object by ID.
  * @property {function(ArrayBuffer, string=): Sound} readAudio - Load audio from an ArrayBuffer.
  * @property {function(string): PraatObject} readFile - Read a file from MEMFS.
@@ -220,6 +221,10 @@ export async function createPraatWasm (wasmUrl) {
       }
 
       return undefined
+    },
+
+    commandRegistry () {
+      return JSON.parse(PraatModule.commandRegistry())
     },
 
     /**

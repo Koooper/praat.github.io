@@ -18,6 +18,7 @@
  * @property {function(string): Promise<string>} run
  * @property {function(string, ...any): Promise<string>} call
  * @property {function(): Promise<PraatObject[]>} list
+ * @property {function(): Promise<import('./praat-wasm').CommandRegistry>} commandRegistry
  * @property {function(number): Promise<void>} select
  * @property {function(ArrayBuffer, string=): Promise<PraatObject>} readAudio
  * @property {function(string): Promise<PraatObject>} readFile
@@ -103,6 +104,10 @@ export async function createPraatWorker (workerUrl, wasmUrl) {
 
     list () {
       return rpc('list', [])
+    },
+
+    commandRegistry () {
+      return rpc('commandRegistry', [])
     },
 
     select (id) {

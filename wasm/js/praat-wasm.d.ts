@@ -695,6 +695,35 @@ export declare class Table extends PraatObject {
 /*  Factory / Instance                                                 */
 /* ------------------------------------------------------------------ */
 
+export interface CommandField {
+  type: string;
+  label: string;
+  default?: string | boolean | string[];
+  options?: string[];
+}
+
+export interface CommandAction {
+  /** Registry position in this build. May change between releases. */
+  id: number;
+  title: string;
+  depth: number;
+  /** Count zero accepts any positive number of the specified class. */
+  requirements: { type: string; count: number }[];
+  /** Empty for menu headings and separators. */
+  callback: string;
+  hidden: boolean;
+  noApi: boolean;
+  forceApi: boolean;
+  /** Deprecation year, or zero. */
+  deprecated: number;
+  fields?: CommandField[];
+}
+
+export interface CommandRegistry {
+  version: 1;
+  actions: CommandAction[];
+}
+
 export interface PraatWasmInstance {
   /**
    * Execute a Praat script and return the Info window contents.
@@ -716,6 +745,9 @@ export interface PraatWasmInstance {
 
   /** List all objects. */
   list(): PraatObject[];
+
+  /** A snapshot of registered actions, including menu headings and hidden commands. */
+  commandRegistry(): CommandRegistry;
 
   /** Select an object by its ID. */
   select(id: number): void;
@@ -766,6 +798,7 @@ export interface PraatWorkerInstance {
   run(scriptText: string): Promise<string>;
   call(objectOrCommand: PraatObject | PraatObject[] | string, ...args: any[]): Promise<any>;
   list(): Promise<PraatObject[]>;
+  commandRegistry(): Promise<CommandRegistry>;
   select(id: number): Promise<void>;
   readAudio(arrayBuffer: ArrayBuffer, filename?: string): Promise<Sound | null>;
   readFile(path: string): Promise<PraatObject | null>;

@@ -8,7 +8,7 @@
  * Licensed under the GNU General Public License v3+.
  */
 
-#include "../sys/praat.h"
+#include "../sys/praatP.h"
 #include "../main/main_Praat.h"
 #include "../sys/ManPages.h"
 #include "../fon/praat_uvafon_init.h"
@@ -21,6 +21,7 @@
 
 #include <string>
 #include <cstring>
+#include <unordered_set>
 
 /*
 	Initialize the Praat library.
@@ -53,6 +54,178 @@ void wasm_praatlib_init () {
 	theCurrentPraatApplication -> manPages = ManPages_create ().releaseToAmbiguousOwner();
 	praat_uvafon_init ();
 	g_initialized = true;
+}
+
+/*
+	The FORM macro registers its callbacks during static initialization. Use a
+	function-local static to avoid depending on translation unit initialization
+	order. Unlike DIRECT or script callbacks, FORM callbacks support metadata
+	requests via UiForm_info, before any selection-dependent SET or DO code.
+*/
+static std::unordered_set<UiCallback>& formCallbacks () {
+	static std::unordered_set<UiCallback> callbacks;
+	return callbacks;
+}
+
+bool praat_wasm_registerForm (UiCallback callback) {
+	return formCallbacks ().insert (callback).second;
+}
+
+static UiForm capturedForm = nullptr;   // borrowed from the callback's static autoUiForm
+
+void praat_wasm_captureForm (UiForm form) {
+	capturedForm = form;
+}
+
+static void appendJsonString (std::string& out, conststring32 value) {
+	out += '"';
+	if (value) {
+		constexpr char digits [] = "0123456789abcdef";
+		autostring8 utf8 = Melder_32to8 (value);
+		for (const char *p = utf8.get (); *p; ++ p) {
+			const unsigned char c = *p;
+			if (c < 0x20) {
+				out += "\\u00";
+				out += digits [c >> 4];
+				out += digits [c & 15];
+			} else {
+				if (c == '"' || c == '\\')
+					out += '\\';
+				out += *p;
+			}
+		}
+	}
+	out += '"';
+}
+
+static const char *fieldTypeName (_kUiField_type type) {
+	using Type = _kUiField_type;
+	switch (type) {
+		case Type::REAL_: return "real";
+		case Type::REAL_OR_UNDEFINED_: return "real_or_undefined";
+		case Type::NONNEGATIVE_: return "nonnegative";
+		case Type::POSITIVE_: return "positive";
+		case Type::INTEGER_: return "integer";
+		case Type::NATURAL0_: return "natural0";
+		case Type::NATURAL1_: return "natural1";
+		case Type::WORD_: return "word";
+		case Type::SENTENCE_: return "sentence";
+		case Type::COLOUR_: return "colour";
+		case Type::CHANNEL_: return "channel";
+		case Type::HEADING_: return "heading";
+		case Type::COMMENT_: return "comment";
+		case Type::CAPTION_: return "caption";
+		case Type::TEXT_: return "text";
+		case Type::FORMULA_: return "formula";
+		case Type::INFILE_: return "infile";
+		case Type::OUTFILE_: return "outfile";
+		case Type::FOLDER_: return "folder";
+		case Type::REALVECTOR_: return "realvector";
+		case Type::NONNEGATIVEVECTOR_: return "nonnegativevector";
+		case Type::POSITIVEVECTOR_: return "positivevector";
+		case Type::INTEGERVECTOR_: return "integervector";
+		case Type::NATURAL0VECTOR_: return "natural0vector";
+		case Type::NATURAL1VECTOR_: return "natural1vector";
+		case Type::REALMATRIX_: return "realmatrix";
+		case Type::STRINGARRAY_: return "stringarray";
+		case Type::BOOLEAN_: return "boolean";
+		case Type::CHOICE_: return "choice";
+		case Type::OPTIONMENU_: return "optionmenu";
+		case Type::LIST_: return "list";
+	}
+	return "unknown";
+}
+
+static void appendFields (std::string& out, UiForm form) {
+	using Type = _kUiField_type;
+	out += ",\"fields\":[";
+	for (int i = 1; i <= form -> numberOfFields; ++ i) {
+		UiField field = form -> field [i].get ();
+		const auto type = field -> type;
+		if (i > 1)
+			out += ',';
+		out += "{\"type\":\"";
+		out += fieldTypeName (type);
+		out += "\",\"label\":";
+		appendJsonString (out, _kUiField_type_isComment (type) ?
+				field -> stringValue.get () : field -> labelText.get ());
+		if (type == Type::BOOLEAN_) {
+			out += field -> integerDefaultValue ? ",\"default\":true" : ",\"default\":false";
+		} else if (type == Type::STRINGARRAY_) {
+			constSTRVEC strings = field -> stringArrayDefaultValue.get ();
+			out += ",\"default\":[";
+			for (integer j = 1; j <= strings.size; ++ j) {
+				if (j > 1)
+					out += ',';
+				appendJsonString (out, strings [j]);
+			}
+			out += ']';
+		} else if (type == Type::CHOICE_ || type == Type::OPTIONMENU_ || type == Type::LIST_) {
+			out += ",\"options\":[";
+			const integer size = type == Type::LIST_ ? field -> strings.size : field -> options.size;
+			conststring32 defaultOption = nullptr;
+			for (integer j = 1; j <= size; ++ j) {
+				conststring32 option = type == Type::LIST_ ?
+						field -> strings [j] : field -> options.at [j] -> name.get ();
+				if (j > 1)
+					out += ',';
+				appendJsonString (out, option);
+				if (j == field -> integerDefaultValue)
+					defaultOption = option;
+			}
+			out += "],\"default\":";
+			appendJsonString (out, defaultOption);
+		} else if (field -> stringDefaultValue) {
+			// Keep the exact native text, including units or parenthesized hints.
+			out += ",\"default\":";
+			appendJsonString (out, field -> stringDefaultValue.get ());
+		}
+		out += '}';
+	}
+	out += ']';
+}
+
+std::string wasm_commandRegistry () {
+	wasm_praatlib_init ();
+	std::string out = "{\"version\":1,\"actions\":[";
+	for (integer i = 1; i <= praat_getNumberOfActions (); ++ i) {
+		Praat_Command action = praat_getAction (i);
+		if (i > 1)
+			out += ',';
+		out += "{\"id\":" + std::to_string (i) + ",\"title\":";
+		appendJsonString (out, action -> title.get ());
+		out += ",\"depth\":" + std::to_string (action -> depth) + ",\"requirements\":[";
+		bool first = true;
+		auto requirement = [&] (ClassInfo klass, integer count) {
+			if (! klass)
+				return;
+			if (! first)
+				out += ',';
+			first = false;
+			out += "{\"type\":";
+			appendJsonString (out, klass == classDaata ? U"Data" : klass -> className);
+			out += ",\"count\":" + std::to_string (count) + '}';
+		};
+		requirement (action -> class1, action -> n1);
+		requirement (action -> class2, action -> n2);
+		requirement (action -> class3, action -> n3);
+		requirement (action -> class4, action -> n4);
+		out += "],\"callback\":";
+		appendJsonString (out, action -> callback ? action -> nameOfCallback : nullptr);
+		out += action -> hidden ? ",\"hidden\":true" : ",\"hidden\":false";
+		out += action -> noApi ? ",\"noApi\":true" : ",\"noApi\":false";
+		out += action -> forceApi ? ",\"forceApi\":true" : ",\"forceApi\":false";
+		out += ",\"deprecated\":" + std::to_string (action -> deprecationYear);
+		if (action -> callback && formCallbacks ().count (action -> callback)) {
+			capturedForm = nullptr;
+			action -> callback (nullptr, -2, nullptr, nullptr, nullptr, action -> title.get (), false, nullptr, nullptr);
+			if (capturedForm)
+				appendFields (out, capturedForm);
+		}
+		out += '}';
+	}
+	out += "]}";
+	return out;
 }
 
 /*
@@ -296,6 +469,7 @@ void wasm_clearError () {
 */
 EMSCRIPTEN_BINDINGS(praat_wasm) {
 	emscripten::function ("praatInit", &wasm_praatlib_init);
+	emscripten::function ("commandRegistry", &wasm_commandRegistry);
 	emscripten::function ("executeScript", &wasm_executeScript);
 	emscripten::function ("listObjects", &wasm_listObjects);
 	emscripten::function ("selectObject", &wasm_selectObject);

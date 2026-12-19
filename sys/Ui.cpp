@@ -2068,6 +2068,13 @@ static void UiField_api_header_C (UiField me, UiField next, bool isLastNonLabelF
 }
 
 void UiForm_info (UiForm me, integer narg) {
+#ifdef __EMSCRIPTEN__
+	if (narg == -2) {
+		extern void praat_wasm_captureForm (UiForm form);
+		praat_wasm_captureForm (me);
+		return;
+	}
+#endif
 	if (narg == -1) {
 		/*
 			The C interface.

@@ -1,6 +1,6 @@
 {
   "name": "@koooper/praat-wasm",
-  "version": "7.0.401-beta1",
+  "version": "7.0.402-beta1",
   "description": "Praat phonetic analysis library compiled to WebAssembly. Full-featured JS API modeled after Parselmouth.",
   "license": "GPL-3.0-or-later",
   "type": "module",
@@ -56,7 +56,7 @@
   "scripts": {
     "build": "make -f ../Makefile.wasm -C ..",
     "clean": "make -f ../Makefile.wasm -C .. clean",
-    "test": "node ../wasm/test_smoke.mjs && node ../wasm/test_wrapper.mjs && node ../wasm/test_classes.mjs",
+    "test": "node ../wasm/test_smoke.mjs && node ../wasm/test_wrapper.mjs && node ../wasm/test_classes.mjs && node test_registry.mjs",
     "test:praat": "node ../wasm/test_praat_scripts.mjs",
     "test:browser": "node ../docs/wasm-test/run-browser-test.mjs",
     "version:sync": "node sync-version.mjs",

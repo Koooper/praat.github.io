@@ -94,6 +94,10 @@ self.onmessage = async function (/** @type {MessageEvent} */ e) {
         break
       }
 
+      case 'commandRegistry':
+        result = praat.commandRegistry()
+        break
+
       case 'list':
         result = praat.list().map(o => ({ id: o.id, type: o.type || o.className, name: o.name }))
         break

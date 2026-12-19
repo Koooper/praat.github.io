@@ -76,9 +76,20 @@
 	Never do "return", because END will update the selection if an object is created.
  */
 
+/* Only FORM callbacks honour the metadata request below. Never guess from
+   the command title, as calling a DIRECT callback would execute it. */
+#ifdef __EMSCRIPTEN__
+	bool praat_wasm_registerForm (UiCallback callback);
+	#define PRAAT_REGISTER_FORM(proc)  \
+		static const bool registeredForm_##proc = praat_wasm_registerForm (proc);
+#else
+	#define PRAAT_REGISTER_FORM(proc)
+#endif
+
 #define FORM(proc,name,helpTitle)  \
 	extern "C" void proc (UiForm sendingForm, integer narg, Stackel args, conststring32 sendingString, \
 			Interpreter interpreter, conststring32 invokingButtonTitle, bool isModified, void *buttonClosure, Editor optionalEditor); \
+	PRAAT_REGISTER_FORM (proc) \
 	void proc (UiForm _sendingForm_, integer _narg_, Stackel _args_, conststring32 _sendingString_, \
 			Interpreter interpreter, conststring32 _invokingButtonTitle_, bool _isModified_, void *_buttonClosure_, Editor _optionalEditor_) \
 	{ \

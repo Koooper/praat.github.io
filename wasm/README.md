@@ -17,7 +17,7 @@ Use a local tarball from the Node package artifact or run npm pack in wasm after
 This is the headless core. PortAudio, eSpeak and Whisper are stubbed. Use trusted scripts and an isolated module with no host filesystem mounts. The WASM trust callback permits save and append requests to the in-memory filesystem. Other trust prompts retain the Praat default. Script version queries identify the native Praat version, independently of the wrapper package number.
 
 ```bash
-npm install ./koooper-praat-wasm-7.0.401-beta1.tgz
+npm install ./koooper-praat-wasm-7.0.402-beta1.tgz
 ```
 
 ## Quick Start (Direct API)
@@ -40,6 +40,22 @@ const duration = praat.call(sound, 'Get total duration')
 
 console.log(pitch.type, duration)
 ```
+
+## Native selection commands
+
+`praat.commandRegistry()` returns a snapshot of the actions registered by this build. The worker client exposes the same data through `await worker.commandRegistry()`. Read it once per build and reuse it when the selection changes.
+
+```js
+const { version, actions } = praat.commandRegistry()
+const intensity = actions.find(action =>
+  action.title === 'To Intensity...' && !action.hidden &&
+  action.requirements.length === 1 && action.requirements[0].type === 'Sound')
+console.log(version, intensity.fields)
+```
+
+Schema version 1 follows native registration order. Each entry has a build-local `id`, `title`, menu `depth`, `callback` name, selection `requirements`, visibility and API flags, and a deprecation year (zero for current commands). An empty callback marks a heading or separator. Match all selected objects to the required classes. A count of zero means one or more. The generic Data class matches any object.
+
+The optional `fields` array describes declared FORM inputs in order, including labels, defaults and options where available. Headings, captions and comments take no argument. Numeric defaults can include parenthesized hints. Selection-dependent dialog updates are skipped. Read the registry to discover commands and use `call` or `run` to execute them. The registry also includes hidden aliases, GUI-only commands and actions that depend on unavailable services. It covers selection actions only.
 
 ## Load Audio from ArrayBuffer
 
@@ -122,6 +138,7 @@ make -f Makefile.wasm -j4
 node wasm/test_smoke.mjs
 node wasm/test_wrapper.mjs
 node wasm/test_classes.mjs
+node wasm/test_registry.mjs
 node wasm/test_comprehensive.mjs
 # Given a separate, same-revision native build:
 node wasm/test-parity.mjs /path/to/praat_barren

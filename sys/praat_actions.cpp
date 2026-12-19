@@ -174,6 +174,10 @@ static void praat_addAction4__ (ClassInfo class1, integer n1, ClassInfo class2, 
 		action -> button = nullptr;
 		action -> script = autostring32();
 		action -> hidden = hidden;
+		// Retain the same API metadata as praat_addMenuCommand_.
+		action -> noApi = (flags & GuiMenu_NO_API) != 0;
+		action -> forceApi = (flags & GuiMenu_FORCE_API) != 0;
+		action -> deprecationYear = (flags & GuiMenu_DEPRECATED) == GuiMenu_DEPRECATED ? 2000 + (flags >> 24) : 0;
 		action -> unhidable = unhidable;
 		action -> attractive = attractive;
 
